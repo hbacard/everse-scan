@@ -111,6 +111,22 @@ def check_packaging(repo_path: str, language: str | None = None) -> CheckResult:
         score += 1 + has_module + has_go
         details.append(f"go.mod: module path={has_module}, go version={has_go} (versions come from git tags)")
 
+    if language in ("Java", "Kotlin", "Scala", None):
+        from everse_scan.checks.jvm import gradle_coordinates, is_gradle, is_maven, maven_coordinates
+
+        if is_maven(path):
+            coords = maven_coordinates(path)
+            packaging_found.append("pom.xml")
+            score += 1 + coords["artifact"] + coords["version"]
+            details.append(
+                f"pom.xml: groupId={coords['group']}, artifactId={coords['artifact']}, version={coords['version']}"
+            )
+        if is_gradle(path):
+            coords = gradle_coordinates(path)
+            packaging_found.append("Gradle build")
+            score += 1 + coords["group"] + coords["version"]
+            details.append(f"Gradle: group={coords['group']}, name={coords['artifact']}, version={coords['version']}")
+
     if language in ("C#", "F#", None):
         projects = sorted(path.glob("*.?sproj")) + sorted(path.glob("src/*/*.?sproj"))
         props = path / "Directory.Build.props"

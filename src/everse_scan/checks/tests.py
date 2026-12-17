@@ -150,6 +150,13 @@ def _detect_test_framework(path: Path, language: str | None, test_files: list[st
     if language in ("Rust", None) and (path / "Cargo.toml").exists():
         return "cargo test"
 
+    if language in ("Java", "Kotlin") or (language is None and ((path / "pom.xml").exists())):
+        from everse_scan.checks.jvm import test_framework
+
+        fw = test_framework(path)
+        if fw:
+            return fw
+
     if language in ("C#", "F#"):
         fw = _detect_dotnet_framework(path)
         if fw:
@@ -213,6 +220,7 @@ def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
         ("go test -cover", r"-cover(profile|pkg|mode)?\b"),
         ("tarpaulin/llvm-cov", r"tarpaulin|llvm-cov|grcov"),
         ("coverlet", r"coverlet|XPlat Code Coverage"),
+        ("JaCoCo/Kover", r"jacoco|kover"),
     ):
         if label == "nyc/c8" and language != "JavaScript/TypeScript":
             continue
@@ -249,6 +257,7 @@ def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
             "Go": "go test (*_test.go files)",
             "Rust": "cargo test (#[cfg(test)] modules and tests/)",
             "C#": "xUnit or NUnit",
+            "Java": "JUnit 5 (src/test/java)",
         }
         rec_fw = fw_rec.get(language or "", "a testing framework")
         recs.append(f"Create a tests/ directory with {rec_fw}")
@@ -263,6 +272,7 @@ def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
             "Go": "go test -coverprofile",
             "Rust": "cargo-llvm-cov or tarpaulin",
             "C#": "coverlet",
+            "Java": "JaCoCo",
         }.get(language or "", "a coverage tool")
         recs.append(f"Add coverage measurement ({cov_rec})")
 
