@@ -52,7 +52,9 @@ def is_remote(repo: str) -> bool:
 
 def clone_repo(url: str, dest: Path) -> None:
     """Clone a remote repository, raising CliError with a readable message on failure."""
-    cmd = ["git", "clone", "--quiet", "--filter=blob:none", url, str(dest)]
+    # Full clone: history is needed for author, tag and commit checks, and a
+    # blobless clone (--filter=blob:none) turned out much slower on checkout.
+    cmd = ["git", "clone", "--quiet", url, str(dest)]
     try:
         # Never block on an interactive credentials prompt (private or missing repositories)
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
