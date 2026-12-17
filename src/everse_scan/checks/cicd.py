@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from everse_scan.models import CheckResult, CheckStatus
@@ -16,6 +17,57 @@ CI_PATHS = {
 }
 
 
+# Build commands that run the test suite by default
+_IMPLICIT_TEST_RE = re.compile(
+    r"\bmvnw?\b(?![^\n]*-DskipTests)|\bgradlew?\b[^\n]*\b(build|check)\b|\bcargo (nextest|build --all-targets)\b"
+)
+
+
+def _runs_tests(content: str) -> bool:
+    return "test" in content or "pytest" in content or bool(_IMPLICIT_TEST_RE.search(content))
+
+
+def _runs_linter(content: str) -> bool:
+    """True if CI content runs a linter or format check (any tool known to checks/tooling.py)."""
+    from everse_scan.checks.tooling import TOOLS
+
+    if re.search(
+        r"\blint\b|lint:|-lint\b|\blint-|pre-commit run|fmt --check|--check-formatting|codespell|typos", content
+    ):
+        return True
+    return any(pattern and re.search(pattern, content, re.IGNORECASE) for _, _, pattern in TOOLS.values())
+
+
+def _build_bound_linters(path: Path) -> list[str]:
+    """JVM linters bound to the build (Maven default goal / plugins, Gradle plugins) run whenever CI builds.
+
+    Returns the linters, only if a CI configuration actually invokes Maven or Gradle.
+    """
+    from everse_scan.checks.jvm import build_text
+
+    ci = ""
+    wf = path / ".github" / "workflows"
+    if wf.is_dir():
+        ci += "\n".join(f.read_text(errors="ignore") for f in sorted(wf.glob("*.y*ml")))
+    for f in (".gitlab-ci.yml", "Jenkinsfile", ".travis.yml", "azure-pipelines.yml"):
+        if (path / f).exists():
+            ci += (path / f).read_text(errors="ignore")
+    if not re.search(r"\bmvnw?\b|\bgradlew?\b|maven|gradle/actions|gradle-build-action", ci):
+        return []
+    text = build_text(path)
+    found = []
+    for name, pattern in (
+        ("Checkstyle", r"checkstyle"),
+        ("SpotBugs", r"spotbugs"),
+        ("PMD", r"maven-pmd-plugin|\bpmd\b"),
+        ("Error Prone", r"error_prone|errorprone"),
+        ("Spotless", r"spotless"),
+    ):
+        if re.search(pattern, text, re.IGNORECASE):
+            found.append(name)
+    return found
+
+
 def _check_workflow_content(path: Path) -> dict[str, bool]:
     has_test_job = False
     has_lint_job = False
@@ -24,9 +76,9 @@ def _check_workflow_content(path: Path) -> dict[str, bool]:
     if workflows_dir.is_dir():
         for wf in sorted(workflows_dir.glob("*.yml")) + sorted(workflows_dir.glob("*.yaml")):
             content = wf.read_text(errors="ignore").lower()
-            if "test" in content or "pytest" in content or "npm test" in content:
+            if _runs_tests(content):
                 has_test_job = True
-            if "lint" in content or "ruff" in content or "eslint" in content or "flake8" in content:
+            if _runs_linter(content):
                 has_lint_job = True
             if "matrix" in content:
                 has_matrix = True
@@ -43,7 +95,7 @@ def _check_gitlab_ci_content(path: Path) -> dict[str, bool]:
         content = ci_file.read_text(errors="ignore").lower()
         if any(k in content for k in ("test", "pytest", "ctest", "gtest", "unittest")):
             has_test_job = True
-        if any(k in content for k in ("lint", "clang-tidy", "cppcheck", "ruff", "eslint")):
+        if _runs_linter(content) or "cppcheck" in content:
             has_lint_job = True
         if "matrix" in content or "parallel:" in content:
             has_matrix = True
@@ -80,11 +132,12 @@ def check_cicd(repo_path: str) -> CheckResult:
         )
 
     gh_info = _check_workflow_content(path)
+    build_lint = _build_bound_linters(path)
     gl_info = _check_gitlab_ci_content(path)
     # Merge both forge formats so GitLab content is not scored as absent
     wf_info = {
         "test": gh_info["test"] or gl_info["test"],
-        "lint": gh_info["lint"] or gl_info["lint"],
+        "lint": gh_info["lint"] or gl_info["lint"] or bool(build_lint),
         "matrix": gh_info["matrix"] or gl_info["matrix"],
     }
     has_dependabot = _has_dependency_bot(path)
@@ -92,7 +145,8 @@ def check_cicd(repo_path: str) -> CheckResult:
     details = [
         f"CI system: {', '.join(found_ci)}",
         f"Test job: {'yes' if wf_info['test'] else 'no'}",
-        f"Lint job: {'yes' if wf_info['lint'] else 'no'}",
+        f"Lint job: {'yes' if wf_info['lint'] else 'no'}"
+        + (f" (via build: {', '.join(build_lint)})" if build_lint and not (gh_info["lint"] or gl_info["lint"]) else ""),
         f"Matrix builds: {'yes' if wf_info['matrix'] else 'no'}",
         f"Dependency bot (Dependabot/Renovate): {'yes' if has_dependabot else 'no'}",
     ]
@@ -103,7 +157,7 @@ def check_cicd(repo_path: str) -> CheckResult:
     if not wf_info["test"]:
         recs.append("Add a test job to your CI pipeline")
     if not wf_info["lint"]:
-        recs.append("Add a linting job (ruff for Python, eslint for JS)")
+        recs.append("Add a linting/format-check job (e.g. ruff, eslint, clippy, golangci-lint, clang-tidy, Checkstyle)")
 
     if wf_info["test"] and wf_info["lint"]:
         status = CheckStatus.PASS
