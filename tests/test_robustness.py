@@ -8,24 +8,22 @@ from everse_scan.scanner import scan_repo
 
 
 def test_non_utf8_git_author(tmp_path):
-    """Regression (JabRef): a Latin-1 author name in git history crashed the scan with UnicodeDecodeError."""
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    """Regression (JabRef): a raw Latin-1 author name in git history crashed the scan with UnicodeDecodeError."""
+
+    def git(*args, **kw):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, **kw).stdout
+
+    git("init", "-q")
     (tmp_path / "a.txt").write_text("x")
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    env = {
-        "GIT_AUTHOR_NAME": "J\xfcrgen Stra\xdfe",
-        "GIT_AUTHOR_EMAIL": "j@x",
-        "GIT_COMMITTER_NAME": "c",
-        "GIT_COMMITTER_EMAIL": "c@x",
-        "PATH": "/usr/bin:/bin:/usr/local/bin",
-    }
-    # Write the commit with a raw Latin-1 author name (i18n.commitEncoding is only a label)
-    subprocess.run(
-        ["git", "-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "-m", "x"],
-        cwd=tmp_path,
-        check=True,
-        env={k: v.encode("latin-1") if k.endswith("NAME") else v for k, v in env.items()},
-    )
+    git("add", "-A")
+    tree = git("write-tree").strip()
+    # Same shape as JabRef's 2011 commit: Latin-1 byte, no 'encoding' header
+    raw = b"tree " + tree + b"\nauthor Florian Stra\xdfer <f@x> 1324078623 +0100\n"
+    raw += b"committer c <c@x> 1324078623 +0100\n\nimport\n"
+    commit = git("hash-object", "-t", "commit", "-w", "--stdin", input=raw).strip()
+    git("update-ref", "HEAD", commit.decode())
+    assert b"\xdf" in git("log", "--format=%aN")  # the condition that used to crash
+
     result = scan_repo(str(tmp_path))
     assert result.total >= 36
 
