@@ -141,3 +141,27 @@ def test_js_framework_word_boundary(tmp_path):
     _write(tmp_path, "package.json", '{"description": "available for java users", "devDependencies": {}}')
     _write(tmp_path, "src/a.test.js", "")
     assert check_tests(str(tmp_path), "JavaScript/TypeScript").status == CheckStatus.WARN
+
+
+def test_yaml_workflows_are_read(tmp_path):
+    """Regression (commaai/openpilot): workflows named *.yaml were ignored by the CI/CD check."""
+    from everse_scan.checks.cicd import check_cicd
+
+    _write(
+        tmp_path,
+        ".github/workflows/tests.yaml",
+        "jobs:\n  t:\n    steps:\n      - run: scripts/lint.sh\n      - run: pytest\n",
+    )
+    result = check_cicd(str(tmp_path))
+    assert "Test job: yes" in result.details
+    assert "Lint job: yes" in result.details
+
+
+def test_docs_contributing_and_releases_md(tmp_path):
+    """Regression (commaai/openpilot): docs/CONTRIBUTING.md and RELEASES.md were not found."""
+    from everse_scan.checks.extended import check_changelog, check_contribution_guide
+
+    _write(tmp_path, "docs/CONTRIBUTING.md", "# Contributing\n")
+    _write(tmp_path, "RELEASES.md", "# Version 0.9\n- change\n")
+    assert check_contribution_guide(str(tmp_path)).status == CheckStatus.PASS
+    assert check_changelog(str(tmp_path)).status == CheckStatus.PASS
