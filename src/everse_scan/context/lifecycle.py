@@ -37,14 +37,15 @@ def _git_commit_count(path: Path) -> int:
 def _git_recent_commits(path: Path, months: int = 3) -> int:
     try:
         result = subprocess.run(
-            ["git", "log", f"--since={months} months ago", "--oneline"],
+            ["git", "rev-list", "--count", f"--since={months} months ago", "HEAD"],
             check=False,
             cwd=str(path),
             capture_output=True,
             text=True,
             timeout=10,
         )
-        return len([l for l in result.stdout.splitlines() if l.strip()])
+        out = result.stdout.strip()
+        return int(out) if out.isdigit() else 0
     except (subprocess.SubprocessError, OSError):
         return 0
 
