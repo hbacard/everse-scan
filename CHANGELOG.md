@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Language support beyond Python, validated on 23 real repositories (GitHub
+  trending, C/C++, Rust, Java):
+  - **Go**: `*_test.go`, `go test`/testify, `go.mod` packaging, golangci-lint,
+    gofmt, pkg.go.dev.
+  - **Rust**: integration and inline `#[cfg(test)]` tests, Cargo workspaces,
+    clippy, rustfmt, docs.rs.
+  - **C/C++**: test sources under `test(s)/`, Google Test, Catch2, doctest,
+    clar, CTest, Meson, Bazel, Automake `make check`, custom harnesses;
+    packaging from CMake, Meson, Autotools, Bazel modules, vcpkg/Conan.
+  - **Java/Kotlin**: Maven and Gradle (modules, build-logic, version
+    catalog), JUnit 4/5, TestNG, JaCoCo, Checkstyle, SpotBugs, PMD, Error
+    Prone, Spotless.
+  - **C#**: language detection, xUnit/NUnit/MSTest, .NET projects, analyzers.
+- Shared tooling detection (`checks/tooling.py`): linters and formatters are
+  found through config files and through CI, Makefile, task runners and hooks.
+
 ### Fixed
 
 Fixes from user feedback after a scan of lowFAT (Django app):
@@ -42,6 +60,15 @@ Fixes from user feedback after a scan of lowFAT (Django app):
   credentials prompt; `--use NAME` enables only the named integration(s) and
   rejects unknown names.
 - **Python**: the `<3.14` cap was removed; tested on 3.12, 3.13 and 3.14.
+- **Robustness**: non-UTF-8 git history no longer crashes the scan (JabRef);
+  a failing check is reported instead of aborting the scan.
+- **License**: any `LICENSE*`/`COPYING*` file, SPDX expressions from manifests,
+  correct identification of GPL/LGPL/AGPL versions, linking exceptions,
+  multi-license choices, curl and public-domain licenses.
+- **Structure / documentation / CI**: idiomatic layouts per ecosystem (Maven,
+  multi-module, Go, colocated tests); only real documentation comments count;
+  lint jobs detected through real tools; fixtures and property names in code
+  are no longer reported as secrets.
 
 
 ### Added
