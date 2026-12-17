@@ -69,6 +69,10 @@ def _count_source_files(path: Path) -> int:
         ".go",
         ".java",
         ".rb",
+        ".cs",
+        ".fs",
+        ".kt",
+        ".swift",
     }
     ignore_dirs = {
         ".git",

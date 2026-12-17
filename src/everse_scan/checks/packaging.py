@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from everse_scan.models import CheckResult, CheckStatus
@@ -90,9 +91,38 @@ def check_packaging(repo_path: str, language: str | None = None) -> CheckResult:
         details.append("Project.toml: present")
 
     if language in ("Rust", None) and (path / "Cargo.toml").exists():
+        cargo = (path / "Cargo.toml").read_text(errors="ignore")
         packaging_found.append("Cargo.toml")
-        score += 2
-        details.append("Cargo.toml: present")
+        is_workspace = "[workspace" in cargo
+        has_name = bool(re.search(r"^\s*name\s*=", cargo, re.MULTILINE))
+        has_version = bool(re.search(r"^\s*version\s*=", cargo, re.MULTILINE))
+        # A workspace manifest declares shared metadata in [workspace.package]; crates declare their own names
+        score += 1 + has_version + (has_name or is_workspace)
+        details.append(
+            f"Cargo.toml: {'workspace' if is_workspace else 'crate'}, name={has_name or is_workspace}, version={has_version}"
+        )
+
+    if language in ("Go", None) and (path / "go.mod").exists():
+        gomod = (path / "go.mod").read_text(errors="ignore")
+        packaging_found.append("go.mod")
+        has_module = bool(re.search(r"^module\s+\S+", gomod, re.MULTILINE))
+        has_go = bool(re.search(r"^go\s+\d", gomod, re.MULTILINE))
+        # Go modules are versioned through git tags, go.mod carries the module path and toolchain
+        score += 1 + has_module + has_go
+        details.append(f"go.mod: module path={has_module}, go version={has_go} (versions come from git tags)")
+
+    if language in ("C#", "F#", None):
+        projects = sorted(path.glob("*.?sproj")) + sorted(path.glob("src/*/*.?sproj"))
+        props = path / "Directory.Build.props"
+        if projects or props.exists():
+            text = "\n".join(p.read_text(errors="ignore") for p in projects[:50])
+            text += props.read_text(errors="ignore") if props.exists() else ""
+            found = [p.name for p in projects[:3]] + (["Directory.Build.props"] if props.exists() else [])
+            packaging_found.append(", ".join(found) + (" ..." if len(projects) > 3 else ""))
+            has_id = "<PackageId>" in text or "<AssemblyName>" in text or "<RootNamespace>" in text
+            has_version = bool(re.search(r"<(Version|VersionPrefix|PackageVersion)>", text))
+            score += 1 + has_id + has_version
+            details.append(f".NET projects: {len(projects)} found, package id={has_id}, version={has_version}")
 
     if language in ("C/C++", None) and (path / "CMakeLists.txt").exists():
         packaging_found.append("CMakeLists.txt")
@@ -104,7 +134,9 @@ def check_packaging(repo_path: str, language: str | None = None) -> CheckResult:
             name="Packaging",
             status=CheckStatus.FAIL,
             message="No packaging configuration found",
-            details=["No pyproject.toml, package.json, Cargo.toml, DESCRIPTION, or other packaging file"],
+            details=[
+                "No pyproject.toml, package.json, Cargo.toml, go.mod, *.csproj, DESCRIPTION, or other packaging file"
+            ],
             recommendations=["Create a packaging file appropriate for your language"],
             rsqkit_url="https://everse.software/RSQKit/packaging_software",
             category="quality",

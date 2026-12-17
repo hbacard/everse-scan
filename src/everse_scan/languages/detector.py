@@ -47,7 +47,20 @@ CONFIG_FILES = {
     "pom.xml": "Java",
     "build.gradle": "Java",
     "Gemfile": "Ruby",
+    "global.json": "C#",
+    "Directory.Build.props": "C#",
 }
+
+# Config files identified by extension at the repository root
+CONFIG_GLOBS = {
+    "*.csproj": "C#",
+    "*.sln": "C#",
+    "*.slnx": "C#",
+    "*.fsproj": "F#",
+}
+
+# A secondary language must represent at least this share of the evidence
+MIN_SECONDARY_SHARE = 0.02
 
 VERSION_FILES = {
     ".python-version": "Python",
@@ -73,6 +86,10 @@ EXTENSION_MAP = {
     ".go": "Go",
     ".java": "Java",
     ".rb": "Ruby",
+    ".cs": "C#",
+    ".fs": "F#",
+    ".kt": "Kotlin",
+    ".swift": "Swift",
 }
 
 
@@ -100,6 +117,10 @@ def detect_languages(repo_path: str) -> LanguageInfo:
         if (path / config_file).exists():
             counts[lang] = counts.get(lang, 0) + 5
 
+    for pattern, lang in CONFIG_GLOBS.items():
+        if any(path.glob(pattern)):
+            counts[lang] = counts.get(lang, 0) + 5
+
     # Check version files at root
     for version_file, lang in VERSION_FILES.items():
         if (path / version_file).exists():
@@ -120,7 +141,9 @@ def detect_languages(repo_path: str) -> LanguageInfo:
         return LanguageInfo()
 
     sorted_langs = sorted(counts.items(), key=lambda x: x[1], reverse=True)
-    languages = [lang for lang, _ in sorted_langs]
+    total = sum(counts.values())
+    # Drop marginal languages (a few helper scripts in a large project)
+    languages = [lang for i, (lang, n) in enumerate(sorted_langs) if i == 0 or n >= max(2, total * MIN_SECONDARY_SHARE)]
     primary = sorted_langs[0][0] if sorted_langs else None
 
     return LanguageInfo(languages=languages, primary=primary, counts=counts)

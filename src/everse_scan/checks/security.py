@@ -60,6 +60,10 @@ SECRET_FILE_EXTS = {
     ".rb",
     ".go",
     ".rs",
+    ".cs",
+    ".java",
+    ".kt",
+    ".php",
 }
 IGNORE_DIRS = {
     ".git",
