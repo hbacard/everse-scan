@@ -27,6 +27,8 @@ def _git_commit_count(path: Path) -> int:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         return int(result.stdout.strip()) if result.stdout.strip().isdigit() else 0
@@ -42,6 +44,8 @@ def _git_recent_commits(path: Path, months: int = 3) -> int:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         out = result.stdout.strip()
@@ -58,6 +62,8 @@ def _git_tag_count(path: Path) -> int:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         return len([t for t in result.stdout.splitlines() if t.strip()])

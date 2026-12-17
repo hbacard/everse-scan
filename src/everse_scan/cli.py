@@ -59,7 +59,16 @@ def clone_repo(url: str, dest: Path) -> None:
     try:
         # Never block on an interactive credentials prompt (private or missing repositories)
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=CLONE_TIMEOUT, env=env)
+        subprocess.run(
+            cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CLONE_TIMEOUT,
+            env=env,
+        )
     except FileNotFoundError as exc:
         raise CliError("git is not installed or not on PATH; it is required to scan a remote repository") from exc
     except subprocess.TimeoutExpired as exc:

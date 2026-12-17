@@ -123,6 +123,8 @@ def _count_git_authors(path: Path) -> int:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         authors = {line.strip() for line in result.stdout.splitlines() if line.strip()}
@@ -139,6 +141,8 @@ def _has_releases(path: Path) -> int:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         return len([t for t in result.stdout.splitlines() if t.strip()])

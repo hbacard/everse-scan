@@ -38,6 +38,8 @@ def check_cffconvert(repo_path: str) -> CheckResult:
             capture_output=True,
             check=False,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         if result.returncode == 0:
