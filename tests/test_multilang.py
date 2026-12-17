@@ -165,3 +165,17 @@ def test_docs_contributing_and_releases_md(tmp_path):
     _write(tmp_path, "RELEASES.md", "# Version 0.9\n- change\n")
     assert check_contribution_guide(str(tmp_path)).status == CheckStatus.PASS
     assert check_changelog(str(tmp_path)).status == CheckStatus.PASS
+
+
+def test_csproj_mentions_only_inform_dotnet_tools(tmp_path):
+    """Zaneris/passenger bundles Prettier as an app asset in a .csproj: not a formatter of the project."""
+    _write(tmp_path, "Passenger.slnx", "<Solution/>")
+    _write(
+        tmp_path,
+        "src/App/App.csproj",
+        "<Project><PropertyGroup><AnalysisLevel>latest</AnalysisLevel></PropertyGroup>"
+        '<None Include="Web/prettier.cjs" /></Project>',
+    )
+    result = check_static_analysis(str(tmp_path), "C#")
+    assert ".NET analyzers" in result.message
+    assert "prettier" not in result.message

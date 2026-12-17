@@ -143,15 +143,24 @@ def _read(p: Path) -> str:
         return ""
 
 
-def tooling_text(path: Path) -> str:
+_DOTNET_TOOLS = {".NET analyzers", "dotnet format"}
+
+
+def dotnet_text(path: Path) -> str:
+    """.NET project files, where analyzer and formatting settings live (sorted, deterministic)."""
+    projects = sorted(path.glob("*.?sproj")) + sorted(path.glob("src/*/*.?sproj"))
+    props = [path / f for f in ("Directory.Build.props", "Directory.Build.targets", ".globalconfig")]
+    return "\n".join(_read(p) for p in projects[:60] + [p for p in props if p.is_file()])
+
+
+def tooling_text(path: Path, include_dotnet: bool = True) -> str:
     """Concatenated content of CI, task runner, hook and manifest files."""
     texts = [_read(path / f) for f in _TOOLING_FILES]
     for ci_dir in (path / ".github" / "workflows", path / ".gitlab" / "ci"):
         if ci_dir.is_dir():
             texts += [_read(p) for p in sorted(ci_dir.glob("*.y*ml"))]
-    # .NET: analyzer settings usually live in project files
-    for proj in list(path.glob("*.csproj"))[:20] + list(path.glob("src/*/*.csproj"))[:20]:
-        texts.append(_read(proj))
+    if include_dotnet:
+        texts.append(dotnet_text(path))
     # JVM: plugins are declared in pom.xml / build.gradle(.kts), modules and build logic
     from everse_scan.checks.jvm import build_text
 
@@ -161,10 +170,14 @@ def tooling_text(path: Path) -> str:
 
 def detect_tools(path: Path) -> list[str]:
     """Return the linters/formatters configured or run in the repository, in a stable order."""
-    text = tooling_text(path)
+    # Project files (.csproj) only inform about .NET tools: a mention of another tool there is usually
+    # a bundled asset or a dependency of the application, not a development tool of the project.
+    text = tooling_text(path, include_dotnet=False)
+    dotnet = dotnet_text(path)
     found: list[str] = []
     for tool, (_, configs, pattern) in TOOLS.items():
-        if any((path / c).exists() for c in configs) or (pattern and re.search(pattern, text)):
+        haystack = text + "\n" + dotnet if tool in _DOTNET_TOOLS else text
+        if any((path / c).exists() for c in configs) or (pattern and re.search(pattern, haystack)):
             found.append(tool)
     # pyproject [tool.x] sections
     pp = _read(path / "pyproject.toml").lower()
