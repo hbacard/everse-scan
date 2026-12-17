@@ -6,7 +6,7 @@ commit of a target repository and a given version of `everse-scan` (1.0.0).
 
 ## 1. Environment
 
-- **Python**: 3.12 or 3.13
+- **Python**: 3.12 or newer (tested on 3.12, 3.13 and 3.14)
 - **Package**: `everse-scan` pinned by version (see `pyproject.toml`, `uv.lock`)
 - **Dependencies**: declared in `pyproject.toml`; exact versions in `uv.lock` /
   `pdm.lock`
