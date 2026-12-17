@@ -107,7 +107,7 @@ def check_dependency_management(repo_path: str) -> CheckResult:
             status=CheckStatus.PASS,
             message=f"Dependency management configured: {', '.join(found)}",
             details=details,
-            rsqkit_url="https://everse.software/RSQKit/software_maintenance",
+            rsqkit_url="https://everse.software/RSQKit/maintaining_research_software",
             category="engineering",
         )
     return CheckResult(
@@ -116,7 +116,7 @@ def check_dependency_management(repo_path: str) -> CheckResult:
         message="No dependency management tool found (Dependabot, Renovate)",
         details=["No dependabot.yml, renovate.json, or .renovaterc found"],
         recommendations=["Add Dependabot: .github/dependabot.yml", "Or add Renovate: renovate.json"],
-        rsqkit_url="https://everse.software/RSQKit/software_maintenance",
+        rsqkit_url="https://everse.software/RSQKit/maintaining_research_software",
         category="engineering",
     )
 
@@ -315,7 +315,7 @@ def check_code_of_conduct(repo_path: str) -> CheckResult:
                 status=CheckStatus.PASS,
                 message=f"Code of conduct found: {f}",
                 details=[f"File: {f}"],
-                rsqkit_url="",
+                rsqkit_url="https://everse.software/RSQKit/code_of_conduct",
                 category="documentation",
             )
     return CheckResult(
@@ -324,7 +324,7 @@ def check_code_of_conduct(repo_path: str) -> CheckResult:
         message="No CODE_OF_CONDUCT.md found",
         details=["No CODE_OF_CONDUCT.md found"],
         recommendations=["Add CODE_OF_CONDUCT.md (see Contributor Covenant)"],
-        rsqkit_url="",
+        rsqkit_url="https://everse.software/RSQKit/code_of_conduct",
         category="documentation",
     )
 
@@ -634,7 +634,7 @@ def check_sustainability_plan(repo_path: str) -> CheckResult:
                 status=CheckStatus.PASS,
                 message=f"Sustainability plan found: {f}",
                 details=[f"File: {f}"],
-                rsqkit_url="https://everse.software/RSQKit/software_maintenance",
+                rsqkit_url="https://everse.software/RSQKit/sustain_long_term",
                 category="sustainability",
             )
     return CheckResult(
@@ -643,7 +643,7 @@ def check_sustainability_plan(repo_path: str) -> CheckResult:
         message="No sustainability plan found",
         details=["No SUSTAINABILITY.md or similar found"],
         recommendations=["Add a sustainability plan (SUSTAINABILITY.md)"],
-        rsqkit_url="https://everse.software/RSQKit/software_maintenance",
+        rsqkit_url="https://everse.software/RSQKit/sustain_long_term",
         category="sustainability",
     )
 
