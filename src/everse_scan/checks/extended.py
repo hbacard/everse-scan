@@ -263,6 +263,9 @@ CHANGELOG_FILES = [
     "HISTORY.rst",
     "NEWS.md",
     "NEWS",
+    "RELEASES.md",
+    "RELEASE_NOTES.md",
+    "RELEASE-NOTES.md",
     "docs/changelog.md",
     "docs/CHANGELOG.md",
     "docs/changelog.rst",
@@ -307,7 +310,18 @@ def check_changelog(repo_path: str) -> CheckResult:
 def check_contribution_guide(repo_path: str) -> CheckResult:
     """Check for CONTRIBUTING file."""
     path = Path(repo_path)
-    for f in ["CONTRIBUTING.md", "CONTRIBUTING.rst", "CONTRIBUTING.txt", ".github/CONTRIBUTING.md"]:
+    for f in [
+        "CONTRIBUTING.md",
+        "CONTRIBUTING.rst",
+        "CONTRIBUTING.txt",
+        "CONTRIBUTING",
+        ".github/CONTRIBUTING.md",
+        ".gitlab/CONTRIBUTING.md",
+        "docs/CONTRIBUTING.md",
+        "docs/contributing.md",
+        "docs/CONTRIBUTING.rst",
+        "docs/contributing.rst",
+    ]:
         if (path / f).exists():
             return CheckResult(
                 name="Contribution guidelines",
@@ -321,7 +335,7 @@ def check_contribution_guide(repo_path: str) -> CheckResult:
         name="Contribution guidelines",
         status=CheckStatus.WARN,
         message="No CONTRIBUTING.md found",
-        details=["No CONTRIBUTING.md or .github/CONTRIBUTING.md found"],
+        details=["No CONTRIBUTING file at the root, in .github/ or in docs/"],
         recommendations=["Add CONTRIBUTING.md with guidelines for contributors"],
         rsqkit_url="",
         category="documentation",
@@ -331,7 +345,13 @@ def check_contribution_guide(repo_path: str) -> CheckResult:
 def check_code_of_conduct(repo_path: str) -> CheckResult:
     """Check for CODE_OF_CONDUCT file."""
     path = Path(repo_path)
-    for f in ["CODE_OF_CONDUCT.md", "CODE_OF_CONDUCT.txt", ".github/CODE_OF_CONDUCT.md"]:
+    for f in [
+        "CODE_OF_CONDUCT.md",
+        "CODE_OF_CONDUCT.rst",
+        "CODE_OF_CONDUCT.txt",
+        ".github/CODE_OF_CONDUCT.md",
+        "docs/CODE_OF_CONDUCT.md",
+    ]:
         if (path / f).exists():
             return CheckResult(
                 name="Code of conduct",
@@ -677,7 +697,8 @@ def check_env_sustainability(repo_path: str) -> CheckResult:
     details: list[str] = []
     score = 0
 
-    ci_files = list((path / ".github" / "workflows").glob("*.yml")) if (path / ".github" / "workflows").is_dir() else []
+    wf_dir = path / ".github" / "workflows"
+    ci_files = sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml")) if wf_dir.is_dir() else []
     for ci in ci_files:
         content = ci.read_text(errors="ignore").lower()
         if "cache" in content:

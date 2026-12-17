@@ -22,7 +22,7 @@ def _check_workflow_content(path: Path) -> dict[str, bool]:
     has_matrix = False
     workflows_dir = path / ".github" / "workflows"
     if workflows_dir.is_dir():
-        for wf in workflows_dir.glob("*.yml"):
+        for wf in sorted(workflows_dir.glob("*.yml")) + sorted(workflows_dir.glob("*.yaml")):
             content = wf.read_text(errors="ignore").lower()
             if "test" in content or "pytest" in content or "npm test" in content:
                 has_test_job = True
@@ -97,22 +97,21 @@ def check_cicd(repo_path: str) -> CheckResult:
         f"Dependency bot (Dependabot/Renovate): {'yes' if has_dependabot else 'no'}",
     ]
 
-    score = sum([wf_info["test"], wf_info["lint"], has_dependabot])
-
+    # Dependency bots are scored by the "Dependency management" check only,
+    # so a missing Dependabot does not penalise three checks at once.
     recs = []
     if not wf_info["test"]:
         recs.append("Add a test job to your CI pipeline")
     if not wf_info["lint"]:
         recs.append("Add a linting job (ruff for Python, eslint for JS)")
-    if not has_dependabot:
-        recs.append("Add Dependabot (.github/dependabot.yml) or Renovate (renovate.json) for dependency updates")
 
-    if score >= 3:
+    if wf_info["test"] and wf_info["lint"]:
         status = CheckStatus.PASS
-        msg = f"CI/CD well configured ({', '.join(found_ci)})"
-    elif score >= 1:
+        msg = f"CI/CD runs tests and linting ({', '.join(found_ci)})"
+    elif wf_info["test"] or wf_info["lint"]:
         status = CheckStatus.WARN
-        msg = f"CI/CD present but minimal ({', '.join(found_ci)})"
+        what = "tests" if wf_info["test"] else "linting"
+        msg = f"CI/CD runs {what} only ({', '.join(found_ci)})"
     else:
         status = CheckStatus.WARN
         msg = f"CI/CD configured but no test/lint jobs ({', '.join(found_ci)})"
