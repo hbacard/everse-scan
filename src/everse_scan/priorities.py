@@ -35,6 +35,26 @@ _CHECK_PRIORITIES: dict[str, Priority] = {
     "Software identifiers": Priority(effort=1, impact=2, category="fair"),
     "Releasing": Priority(effort=2, impact=2, category="engineering"),
     "Readable code": Priority(effort=1, impact=1, category="engineering"),
+    # Extended checks
+    "Authorship": Priority(effort=1, impact=2, category="fair"),
+    "ORCID": Priority(effort=1, impact=1, category="fair"),
+    "Dependency management": Priority(effort=1, impact=2, category="engineering"),
+    "Containerization": Priority(effort=2, impact=2, category="engineering"),
+    "Computational workflows": Priority(effort=3, impact=1, category="engineering"),
+    "API documentation": Priority(effort=2, impact=2, category="documentation"),
+    "Changelog": Priority(effort=1, impact=2, category="documentation"),
+    "Contribution guidelines": Priority(effort=1, impact=2, category="documentation"),
+    "Code of conduct": Priority(effort=1, impact=1, category="documentation"),
+    "Issue templates": Priority(effort=1, impact=1, category="documentation"),
+    "Secret management": Priority(effort=1, impact=2, category="security"),
+    "Data management plan": Priority(effort=2, impact=1, category="documentation"),
+    "Reproducibility checklist": Priority(effort=2, impact=2, category="engineering"),
+    "Archiving": Priority(effort=1, impact=2, category="fair"),
+    "Future proofing": Priority(effort=2, impact=2, category="engineering"),
+    "Software sustainability plan": Priority(effort=2, impact=1, category="documentation"),
+    "Environmental sustainability": Priority(effort=2, impact=1, category="engineering"),
+    "Software peer review": Priority(effort=3, impact=1, category="fair"),
+    "Software quality model": Priority(effort=2, impact=1, category="engineering"),
 }
 
 EFFORT_LABELS = {1: "Low", 2: "Medium", 3: "High"}
@@ -52,48 +72,54 @@ def get_priority(check_name: str) -> Priority:
     return _CHECK_PRIORITIES.get(check_name, Priority(effort=2, impact=2))
 
 
-def classify(check: CheckResult, tier: str = "", lifecycle: str = "", role: str = "") -> str:
-    """Classify a failing/warning check into a priority quadrant.
+def adjusted_priority(check: CheckResult, tier: str = "", lifecycle: str = "", role: str = "") -> Priority:
+    """Return the effort/impact of a failing or warning check after context adjustments.
 
     Factors:
     - Base effort x impact from the priority table
+    - Critical impact is reserved for failures: a warning is capped at "high"
+      (e.g. a missing SECURITY.md is not a critical risk, a leaked token is)
     - Tier adjustment: tier 1 (script) reduces engineering impact
     - Lifecycle adjustment: early stage boosts fair/documentation, published boosts engineering
     - Role adjustment: researcher boosts fair, rse boosts engineering
+    Context adjustments never promote a check to critical.
     """
-    if check.status not in (CheckStatus.WARN, CheckStatus.FAIL):
-        return ""
-
     base = get_priority(check.name)
-    effort = base.effort
     impact = base.impact
+    if check.status != CheckStatus.FAIL:
+        impact = min(impact, 3)
+    ceiling = 4 if impact >= 4 else 3
 
-    # Tier adjustments
     if tier == "script" and base.category == "engineering":
         impact = max(1, impact - 1)
-
-    # Lifecycle adjustments
     if lifecycle == "early" and base.category in ("fair", "documentation"):
-        impact = min(4, impact + 1)
+        impact = min(ceiling, impact + 1)
     if lifecycle == "published" and base.category == "engineering":
-        impact = min(4, impact + 1)
-
-    # Role adjustments
+        impact = min(ceiling, impact + 1)
     if role == "researcher" and base.category == "fair":
-        impact = min(4, impact + 1)
+        impact = min(ceiling, impact + 1)
     if role == "rse" and base.category == "engineering":
-        impact = min(4, impact + 1)
+        impact = min(ceiling, impact + 1)
+    return Priority(effort=base.effort, impact=impact, category=base.category)
 
-    # Classify into quadrant
-    if impact >= 4:
+
+def _quadrant(p: Priority) -> str:
+    if p.impact >= 4:
         return CRITICAL_FIX
-    if effort <= 1 and impact >= 3:
+    if p.effort <= 1 and p.impact >= 3:
         return QUICK_WIN
-    if effort >= 3:
-        return LONG_TERM
-    if impact <= 1:
+    if p.impact <= 1:
         return LOW_PRIORITY
+    if p.effort >= 3:
+        return LONG_TERM
     return STANDARD
+
+
+def classify(check: CheckResult, tier: str = "", lifecycle: str = "", role: str = "") -> str:
+    """Classify a failing/warning check into a priority quadrant."""
+    if check.status not in (CheckStatus.WARN, CheckStatus.FAIL):
+        return ""
+    return _quadrant(adjusted_priority(check, tier, lifecycle, role))
 
 
 def prioritize_checks(
@@ -102,28 +128,15 @@ def prioritize_checks(
     lifecycle: str = "",
     role: str = "",
 ) -> list[tuple[CheckResult, str, Priority]]:
-    """Return failing/warning checks sorted by priority (impact desc, effort asc)."""
+    """Return failing/warning checks sorted by priority (impact desc, effort asc, failures first)."""
     prioritized: list[tuple[CheckResult, str, Priority]] = []
     for check in checks:
         if check.status not in (CheckStatus.WARN, CheckStatus.FAIL):
             continue
-        quadrant = classify(check, tier, lifecycle, role)
-        base = get_priority(check.name)
-        # Adjusted impact for sorting
-        adj_impact = base.impact
-        if tier == "script" and base.category == "engineering":
-            adj_impact = max(1, adj_impact - 1)
-        if lifecycle == "early" and base.category in ("fair", "documentation"):
-            adj_impact = min(4, adj_impact + 1)
-        if lifecycle == "published" and base.category == "engineering":
-            adj_impact = min(4, adj_impact + 1)
-        if role == "researcher" and base.category == "fair":
-            adj_impact = min(4, adj_impact + 1)
-        if role == "rse" and base.category == "engineering":
-            adj_impact = min(4, adj_impact + 1)
-        prioritized.append((check, quadrant, Priority(effort=base.effort, impact=adj_impact, category=base.category)))
+        p = adjusted_priority(check, tier, lifecycle, role)
+        prioritized.append((check, _quadrant(p), p))
 
-    prioritized.sort(key=lambda x: (-x[2].impact, x[2].effort))
+    prioritized.sort(key=lambda x: (-x[2].impact, x[2].effort, x[0].status != CheckStatus.FAIL))
     return prioritized
 
 

@@ -358,54 +358,65 @@ def check_issue_templates(repo_path: str) -> CheckResult:
     )
 
 
+_ENV_IGNORE_RE = re.compile(r"^/?(\*\*/)?(\*)?\.env(\b|\*|\.|/|$)")
+
+
+def _gitignore_ignores_env(content: str) -> bool:
+    for line in content.splitlines():
+        line = line.strip()
+        if line and not line.startswith(("#", "!")) and _ENV_IGNORE_RE.match(line):
+            return True
+    return False
+
+
 def check_secret_management(repo_path: str) -> CheckResult:
     """Check for secret management practices (.env in .gitignore, pre-commit hooks)."""
     path = Path(repo_path)
     details: list[str] = []
-    score = 0
 
+    env_ignored = False
+    secrets_ignored = False
     gitignore = path / ".gitignore"
     if gitignore.exists():
-        content = gitignore.read_text(errors="ignore").lower()
-        if ".env" in content:
-            score += 1
-            details.append(".env in .gitignore")
-        if "secret" in content or "credentials" in content:
-            score += 1
-            details.append("secrets/credentials in .gitignore")
+        content = gitignore.read_text(errors="ignore")
+        env_ignored = _gitignore_ignores_env(content)
+        secrets_ignored = bool(re.search(r"secret|credential", content, re.IGNORECASE))
+    if env_ignored:
+        details.append(".env in .gitignore")
+    if secrets_ignored:
+        details.append("secrets/credentials in .gitignore")
 
+    scanning = False
     precommit = path / ".pre-commit-config.yaml"
     if precommit.exists():
         content = precommit.read_text(errors="ignore").lower()
-        if "secrets" in content or "gitleaks" in content or "trufflehog" in content:
-            score += 1
-            details.append("Secret scanning in pre-commit hooks")
+        scanning = any(t in content for t in ("detect-secrets", "gitleaks", "trufflehog", "detect-private-key"))
+    if scanning:
+        details.append("Secret scanning in pre-commit hooks")
+
+    score = sum([env_ignored, secrets_ignored, scanning])
+
+    # Only recommend what is actually missing
+    recs: list[str] = []
+    if not env_ignored:
+        recs.append("Add .env to .gitignore")
+    if not scanning:
+        recs.append("Add a secret scanner (gitleaks or detect-secrets) to pre-commit hooks")
 
     if score >= 2:
-        return CheckResult(
-            name="Secret management",
-            status=CheckStatus.PASS,
-            message=f"Good secret management practices ({score} indicators)",
-            details=details,
-            rsqkit_url="https://everse.software/RSQKit/research_software_security",
-            category="security",
-        )
+        status, msg = CheckStatus.PASS, f"Good secret management practices ({score} indicators)"
     elif score == 1:
-        return CheckResult(
-            name="Secret management",
-            status=CheckStatus.WARN,
-            message=f"Partial secret management ({score} indicator(s))",
-            details=details,
-            recommendations=["Add .env to .gitignore", "Add gitleaks to pre-commit hooks"],
-            rsqkit_url="https://everse.software/RSQKit/research_software_security",
-            category="security",
-        )
+        status, msg = CheckStatus.WARN, f"Partial secret management ({score} indicator)"
+    else:
+        status, msg = CheckStatus.WARN, "No secret management practices found"
+        details.append("No .env in .gitignore, no secret scanning hooks")
+
     return CheckResult(
         name="Secret management",
-        status=CheckStatus.WARN,
-        message="No secret management practices found",
-        details=["No .env in .gitignore, no secret scanning hooks"],
-        recommendations=["Add .env to .gitignore", "Add gitleaks pre-commit hook"],
+        status=status,
+        message=msg,
+        details=details,
+        recommendations=recs,
         rsqkit_url="https://everse.software/RSQKit/research_software_security",
         category="security",
     )
@@ -507,7 +518,7 @@ def check_archiving(repo_path: str) -> CheckResult:
     readme = path / "README.md"
     if readme.exists():
         content = readme.read_text(errors="ignore").lower()
-        if "zenodo" in content or "doi.org" in content or "badge" in content:
+        if "zenodo" in content or "doi.org" in content:
             found.append("Zenodo DOI in README")
             details.append("Zenodo/DOI reference in README")
         if "softwareheritage.org" in content or "swh:" in content:
@@ -535,62 +546,71 @@ def check_archiving(repo_path: str) -> CheckResult:
 
 
 def check_future_proofing(repo_path: str) -> CheckResult:
-    """Check for future proofing indicators (dependency pinning, maintenance plan)."""
+    """Check for future proofing indicators (dependency pinning, ignore rules, tests)."""
+    from everse_scan.checks.reproducible_envs import _is_pinned_requirements
+    from everse_scan.checks.tests import _find_test_files
+
     path = Path(repo_path)
     details: list[str] = []
-    score = 0
 
     lockfiles = [
         "uv.lock",
         "pdm.lock",
         "poetry.lock",
+        "Pipfile.lock",
         "package-lock.json",
         "yarn.lock",
+        "pnpm-lock.yaml",
         "Cargo.lock",
         "Gemfile.lock",
         "go.sum",
         "renv.lock",
+        "Manifest.toml",
     ]
     found_locks = [f for f in lockfiles if (path / f).exists()]
-    if found_locks:
-        score += 1
-        details.append(f"Lockfiles: {', '.join(found_locks)}")
+    # A fully pinned requirements file is accepted as a lockfile (consistent with
+    # the "Reproducible environments" check).
+    for req in sorted(path.glob("requirements*.txt")):
+        if _is_pinned_requirements(req):
+            found_locks.append(f"{req.name} (pinned)")
+    has_locks = bool(found_locks)
+    if has_locks:
+        details.append(f"Pinned dependencies: {', '.join(found_locks)}")
 
-    gitignore = path / ".gitignore"
-    if gitignore.exists():
-        score += 1
+    has_gitignore = (path / ".gitignore").exists()
+    if has_gitignore:
         details.append(".gitignore present")
 
-    tests_dir = path / "tests"
-    if tests_dir.is_dir():
-        score += 1
-        details.append("Tests directory present")
+    test_files = _find_test_files(path)
+    has_tests = bool(test_files) or (path / "tests").is_dir() or (path / "test").is_dir()
+    if has_tests:
+        details.append(f"Tests present ({len(test_files)} test file(s))")
+
+    score = sum([has_locks, has_gitignore, has_tests])
+    recs: list[str] = []
+    if not has_locks:
+        recs.append(
+            "Pin dependencies with a lockfile (uv.lock, poetry.lock, package-lock.json...) or pinned requirements"
+        )
+    if not has_gitignore:
+        recs.append("Add a .gitignore")
+    if not has_tests:
+        recs.append("Add automated tests")
 
     if score >= 3:
-        return CheckResult(
-            name="Future proofing",
-            status=CheckStatus.PASS,
-            message=f"Good future proofing ({score}/3 indicators)",
-            details=details,
-            rsqkit_url="https://everse.software/RSQKit/future_proofing",
-            category="sustainability",
-        )
+        status, msg = CheckStatus.PASS, f"Good future proofing ({score}/3 indicators)"
     elif score >= 1:
-        return CheckResult(
-            name="Future proofing",
-            status=CheckStatus.WARN,
-            message=f"Partial future proofing ({score}/3 indicators)",
-            details=details,
-            recommendations=["Add lockfiles for dependency pinning", "Add .gitignore", "Add tests"],
-            rsqkit_url="https://everse.software/RSQKit/future_proofing",
-            category="sustainability",
-        )
+        status, msg = CheckStatus.WARN, f"Partial future proofing ({score}/3 indicators)"
+    else:
+        status, msg = CheckStatus.WARN, "Limited future proofing indicators"
+        details.append("No pinned dependencies, .gitignore, or tests found")
+
     return CheckResult(
         name="Future proofing",
-        status=CheckStatus.WARN,
-        message="Limited future proofing indicators",
-        details=details or ["No lockfiles, .gitignore, or tests found"],
-        recommendations=["Add lockfiles, .gitignore, and tests"],
+        status=status,
+        message=msg,
+        details=details,
+        recommendations=recs,
         rsqkit_url="https://everse.software/RSQKit/future_proofing",
         category="sustainability",
     )

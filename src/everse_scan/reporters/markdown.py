@@ -3,6 +3,16 @@
 from __future__ import annotations
 
 from everse_scan.models import CheckStatus, ScanResult
+from everse_scan.priorities import (
+    CRITICAL_FIX,
+    EFFORT_LABELS,
+    IMPACT_LABELS,
+    LONG_TERM,
+    LOW_PRIORITY,
+    QUICK_WIN,
+    STANDARD,
+    prioritize_checks,
+)
 
 STATUS_ICONS = {
     CheckStatus.PASS: "✅ Pass",
@@ -258,56 +268,28 @@ def generate_markdown(result: ScanResult) -> str:
     lines.append("> Prioritization by effort × impact. Impact factors in risk, tier, lifecycle, and target role.")
     lines.append("")
 
-    critical = [c for c in result.checks if c.status == CheckStatus.FAIL and c.category == "security"]
-    fails = [c for c in result.checks if c.status == CheckStatus.FAIL and c.category != "security"]
-    warns = [c for c in result.checks if c.status == CheckStatus.WARN]
-
-    def _guide_ref(url: str) -> str:
-        return f" (cf. {url})" if url else ""
-
-    lines.append("### Critical Risks (address first if detected)")
-    if critical:
-        for c in critical:
+    prioritized = prioritize_checks(result.checks, result.tier, result.lifecycle)
+    sections = [
+        (CRITICAL_FIX, "Critical Risks (address first)", "- No critical risks detected"),
+        (QUICK_WIN, "Quick Wins (low effort, high impact)", "- No quick wins identified"),
+        (STANDARD, "Medium Term (moderate impact)", "- Nothing to report"),
+        (LONG_TERM, "Long Term (high effort)", "- Nothing to report"),
+        (LOW_PRIORITY, "Low Priority / Optional", "- Nothing to report"),
+    ]
+    for quadrant, title, empty in sections:
+        items = [(c, p) for c, q, p in prioritized if q == quadrant]
+        lines.append(f"### {title}")
+        if not items:
+            lines.append(empty)
+        for c, p in items:
+            rec = c.recommendations[0] if c.recommendations else c.message
+            icon = "🔴 " if quadrant == CRITICAL_FIX else ""
+            ref = f" (cf. {c.rsqkit_url})" if c.rsqkit_url else ""
             lines.append(
-                f"1. 🔴 {c.message} — **impact: critical**{(' (' + c.rsqkit_url + ')') if c.rsqkit_url else ''}"
+                f"1. {icon}**{c.name}**: {rec}{ref} — effort: {EFFORT_LABELS[p.effort].lower()}, "
+                f"impact: {IMPACT_LABELS[p.impact].lower()}"
             )
-    else:
-        lines.append("- No critical risks detected")
-    lines.append("")
-
-    lines.append("### Quick Wins (low effort, high impact)")
-    quick_wins = [c for c in fails if c.category == "fair"]
-    if quick_wins:
-        for c in quick_wins:
-            rec = c.recommendations[0] if c.recommendations else "Fix this issue"
-            lines.append(f"1. {rec}{_guide_ref(c.rsqkit_url)} — **impact: high**")
-    elif warns:
-        for c in warns[:3]:
-            rec = c.recommendations[0] if c.recommendations else "Improve this check"
-            lines.append(f"1. {rec}{_guide_ref(c.rsqkit_url)} — **impact: moderate**")
-    else:
-        lines.append("- No quick wins needed")
-    lines.append("")
-
-    lines.append("### Medium Term (moderate effort, moderate impact)")
-    remaining_warns = [c for c in warns if c not in (warns[:3] if not quick_wins else [])]
-    if remaining_warns:
-        for c in remaining_warns[:5]:
-            rec = c.recommendations[0] if c.recommendations else "Improve this check"
-            lines.append(f"1. {rec}{_guide_ref(c.rsqkit_url)}")
-    else:
-        lines.append("- Nothing to report")
-    lines.append("")
-
-    lines.append("### Long Term (high effort, structural impact)")
-    long_term = [c for c in fails if c.category != "fair"]
-    if long_term:
-        for c in long_term:
-            rec = c.recommendations[0] if c.recommendations else "Fix this issue"
-            lines.append(f"1. {rec}{_guide_ref(c.rsqkit_url)}")
-    else:
-        lines.append("- Nothing to report")
-    lines.append("")
+        lines.append("")
     lines.append("---")
     lines.append("")
 
