@@ -70,15 +70,26 @@ def check_version_control(repo_path: str) -> CheckResult:
         ),
     ]
 
+    from everse_scan.context.git_history import SHALLOW_NOTE, is_shallow
+
+    shallow = is_shallow(path)
+    if shallow:
+        details.append(SHALLOW_NOTE)
+
     recs = []
     if not gitignore.exists():
         recs.append("Create a .gitignore file")
     elif gitignore_quality < 3:
         recs.append("Add more common entries to .gitignore (venv, __pycache__, .env, etc.)")
-    if tag_count == 0:
+    if tag_count == 0 and not shallow:
         recs.append("Create tags for version releases (git tag v0.1.0)")
+    if shallow:
+        recs.append("Re-run the scan on a full clone to evaluate commit history and tags")
 
-    if gitignore.exists() and gitignore_quality >= 3 and tag_count > 0:
+    if shallow:
+        status = CheckStatus.PASS if gitignore.exists() and gitignore_quality >= 3 else CheckStatus.WARN
+        msg = "Git repository (shallow clone: history not evaluated)"
+    elif gitignore.exists() and gitignore_quality >= 3 and tag_count > 0:
         status = CheckStatus.PASS
         msg = f"Git repository with good .gitignore and {tag_count} release(s)"
     elif git_dir.exists():

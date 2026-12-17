@@ -103,15 +103,12 @@ def _has_packaging(path: Path) -> bool:
 
 
 def _has_tests(path: Path) -> bool:
-    tests_dir = path / "tests"
-    test_dir = path / "test"
-    if tests_dir.is_dir() or test_dir.is_dir():
+    from everse_scan.checks.tests import _find_test_files
+
+    if (path / "tests").is_dir() or (path / "test").is_dir():
         return True
-    # Check for test files at root
-    for f in path.iterdir():
-        if f.is_file() and (f.name.startswith("test_") or f.name.endswith("_test.py")):
-            return True
-    return False
+    # Test files anywhere in the tree (e.g. Django apps keep tests inside the package)
+    return bool(_find_test_files(path))
 
 
 def _count_git_authors(path: Path) -> int:
@@ -165,66 +162,85 @@ def _has_extensive_docs(path: Path) -> bool:
     return len(md_files) >= 3
 
 
+# Above this many source files a project is never classified as a script
+SCRIPT_MAX_SOURCE_FILES = 30
+
+
 def detect_tier(repo_path: str) -> TierResult:
-    """Detect the software tier (script / tool / infrastructure)."""
+    """Detect the software tier (script / tool / infrastructure).
+
+    History-based signals (contributors, releases) are only used when the full
+    git history is available: a shallow clone or a plain directory would
+    otherwise look like a single-author project with no releases.
+    """
+    from everse_scan.context.git_history import history_available, is_shallow
+
     path = Path(repo_path)
 
     source_count = _count_source_files(path)
     has_packaging = _has_packaging(path)
     has_tests = _has_tests(path)
-    author_count = _count_git_authors(path)
-    release_count = _has_releases(path)
     has_ci = _has_ci(path)
     has_docker = _has_docker(path)
     has_docs = _has_extensive_docs(path)
+    history = history_available(path)
+    author_count = _count_git_authors(path) if history else 0
+    release_count = _has_releases(path) if history else 0
+
+    history_note = ""
+    if not history:
+        history_note = (
+            "; git history unavailable (shallow clone), contributors/releases not used"
+            if is_shallow(path)
+            else "; no git history, contributors/releases not used"
+        )
 
     # Tier 3: Infrastructure
-    infra_signals = sum(
-        [
-            has_ci and has_docker,
-            has_docs and has_ci,
-            author_count > 5,
-            release_count > 3,
-            has_packaging and has_ci and has_docker,
-        ]
-    )
-    if infra_signals >= 3:
+    infra = {
+        "CI + Docker": has_ci and has_docker,
+        "extensive docs + CI": has_docs and has_ci,
+        f"{author_count} contributors": history and author_count > 5,
+        f"{release_count} releases": history and release_count > 3,
+        "packaging + CI + Docker": has_packaging and has_ci and has_docker,
+    }
+    infra_hits = [k for k, v in infra.items() if v]
+    if len(infra_hits) >= 3:
         return TierResult(
             tier=TIER_INFRA,
-            justification=(
-                f"Multi-package or complex CI, Docker={'yes' if has_docker else 'no'}, "
-                f"docs={'extensive' if has_docs else 'minimal'}, "
-                f"contributors={author_count}, releases={release_count}"
-            ),
+            justification=f"{len(infra_hits)}/5 infrastructure signals: {', '.join(infra_hits)}" + history_note,
             checks_adjusted=[],
         )
 
     # Tier 1: Script
-    script_signals = sum(
-        [
-            source_count < 10,
-            not has_packaging,
-            not has_tests,
-            author_count <= 1,
-            release_count == 0,
-        ]
-    )
-    if script_signals >= 4:
+    script = {
+        f"few source files ({source_count})": source_count < 10,
+        "no packaging": not has_packaging,
+        "no tests": not has_tests,
+    }
+    if history:
+        script[f"{author_count} author(s)"] = author_count <= 1
+        script["no releases"] = release_count == 0
+    script_hits = [k for k, v in script.items() if v]
+    # With history: 4 of 5 signals; without: all 3 file-based signals are required
+    needed = 4 if history else 3
+    if source_count < SCRIPT_MAX_SOURCE_FILES and len(script_hits) >= needed:
         return TierResult(
             tier=TIER_SCRIPT,
-            justification=(
-                f"< 10 source files ({source_count}), no packaging, no tests, {author_count} author(s), no releases"
-            ),
+            justification=f"{len(script_hits)}/{len(script)} script signals: {', '.join(script_hits)}" + history_note,
             checks_adjusted=["codemeta.json", "CI/CD", "packaging", "containers"],
         )
 
     # Tier 2: Tool / Library
+    parts = [
+        f"source files={source_count}",
+        f"packaging={'yes' if has_packaging else 'no'}",
+        f"tests={'yes' if has_tests else 'no'}",
+        f"CI={'yes' if has_ci else 'no'}",
+    ]
+    if history:
+        parts.append(f"{author_count} author(s)")
     return TierResult(
         tier=TIER_TOOL,
-        justification=(
-            f"Packaging={'yes' if has_packaging else 'no'}, "
-            f"{author_count} author(s), tests={'yes' if has_tests else 'no'}, "
-            f"source files={source_count}"
-        ),
+        justification=", ".join(parts) + history_note,
         checks_adjusted=[],
     )

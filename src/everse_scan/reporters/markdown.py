@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from everse_scan.context.git_history import SHALLOW_NOTE
 from everse_scan.knowledge.rsqkit import split_task_pages, task_page_url
 from everse_scan.models import CheckStatus, ScanResult
 from everse_scan.priorities import (
@@ -83,7 +84,13 @@ def _tier_label(tier: str) -> str:
 
 
 def _lifecycle_label(stage: str) -> str:
-    labels = {"early": "Early", "active_dev": "Active dev", "maintenance": "Maintenance", "published": "Published"}
+    labels = {
+        "early": "Early",
+        "active_dev": "Active dev",
+        "maintenance": "Maintenance",
+        "published": "Published",
+        "unknown": "Unknown (shallow clone)",
+    }
     return labels.get(stage, stage)
 
 
@@ -178,6 +185,9 @@ def generate_markdown(result: ScanResult) -> str:
     if result.funder:
         lines.append(f"- **Funder**: {result.funder_label} (confidence: {result.funder_confidence})")
     lines.append("")
+    if result.shallow_clone:
+        lines.append(f"> ⚠️ {SHALLOW_NOTE}.")
+        lines.append("")
     lines.append("---")
     lines.append("")
 
