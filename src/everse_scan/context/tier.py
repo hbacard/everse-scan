@@ -166,6 +166,11 @@ def _has_extensive_docs(path: Path) -> bool:
     return len(md_files) >= 3
 
 
+# Community/release signals for tier 3: a handful of contributors or tags is
+# common for any small tool, so the bar is set at an established community.
+INFRA_MIN_CONTRIBUTORS = 20
+INFRA_MIN_RELEASES = 10
+
 # Above this many source files a project is never classified as a script
 SCRIPT_MAX_SOURCE_FILES = 30
 
@@ -203,8 +208,8 @@ def detect_tier(repo_path: str) -> TierResult:
     infra = {
         "CI + Docker": has_ci and has_docker,
         "extensive docs + CI": has_docs and has_ci,
-        f"{author_count} contributors": history and author_count > 5,
-        f"{release_count} releases": history and release_count > 3,
+        f"{author_count} contributors": history and author_count > INFRA_MIN_CONTRIBUTORS,
+        f"{release_count} releases": history and release_count > INFRA_MIN_RELEASES,
         "packaging + CI + Docker": has_packaging and has_ci and has_docker,
     }
     infra_hits = [k for k, v in infra.items() if v]

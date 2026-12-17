@@ -79,3 +79,39 @@ def test_script_justification_lists_real_signals(tmp_path):
     tier = detect_tier(str(tmp_path))
     assert tier.tier == TIER_SCRIPT
     assert "few source files (1)" in tier.justification
+
+
+def test_small_community_is_not_infrastructure(tmp_path):
+    """Regression (mattpocock/skills): 8 contributors + 10 tags + docs/CI was classified as infrastructure."""
+    from everse_scan.context.tier import TIER_INFRA
+
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "docs").mkdir()
+    for i in range(3):
+        (tmp_path / "docs" / f"p{i}.md").write_text("x")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
+    (tmp_path / "package.json").write_text('{"name": "x"}')
+    for i in range(8):
+        (tmp_path / f"f{i}.txt").write_text(str(i))
+        _git(tmp_path, "add", "-A")
+        subprocess.run(
+            ["git", "-c", f"user.name=A{i}", "-c", "user.email=a@a", "commit", "-q", "-m", str(i)],
+            cwd=str(tmp_path),
+            check=True,
+        )
+        _git(tmp_path, "tag", f"v0.{i}.0")
+    _git(tmp_path, "tag", "v1.0.0")
+    _git(tmp_path, "tag", "v1.1.0")
+    assert detect_tier(str(tmp_path)).tier != TIER_INFRA
+
+
+def test_recent_commits_never_exceed_total(tmp_path):
+    from everse_scan.context.lifecycle import _git_commit_count, _git_recent_commits
+
+    _git(tmp_path, "init", "-q")
+    for i in range(3):
+        (tmp_path / f"f{i}").write_text(str(i))
+        _git(tmp_path, "add", "-A")
+        _git(tmp_path, "commit", "-q", "-m", f"line one\n\nbody {i}")
+    assert _git_recent_commits(tmp_path) == _git_commit_count(tmp_path) == 3
