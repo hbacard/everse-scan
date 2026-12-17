@@ -28,10 +28,12 @@ def _git_tags(path: Path) -> list[str]:
 def check_releasing(repo_path: str) -> CheckResult:
     path = Path(repo_path)
 
+    from everse_scan.checks.extended import find_changelog
+    from everse_scan.context.git_history import SHALLOW_NOTE, is_shallow
+
     tags = _git_tags(path)
-    has_changelog = (
-        (path / "CHANGELOG.md").exists() or (path / "CHANGES.md").exists() or (path / "CHANGES.rst").exists()
-    )
+    shallow = is_shallow(path)
+    has_changelog = find_changelog(path) is not None
 
     # Check for semver compliance
     import re
@@ -51,10 +53,13 @@ def check_releasing(repo_path: str) -> CheckResult:
         f"Release template: {'yes' if has_release_template else 'no'}",
     ]
 
+    if shallow and not tags:
+        details.append(SHALLOW_NOTE)
+
     score = sum([len(tags) > 0, has_semver, has_changelog])
 
     recs = []
-    if not tags:
+    if not tags and not shallow:
         recs.append("Create version tags (git tag v0.1.0)")
     if not has_semver and tags:
         recs.append("Use semantic versioning for tags (v1.0.0, v1.1.0, etc.)")

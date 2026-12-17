@@ -197,6 +197,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history: needed for contributors, tags and lifecycle detection
       - run: pip install everse-scan
       - run: everse-scan . --format markdown -o scan-report
       - uses: actions/upload-artifact@v4

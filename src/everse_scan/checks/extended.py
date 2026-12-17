@@ -250,25 +250,48 @@ def check_api_docs(repo_path: str) -> CheckResult:
     )
 
 
+CHANGELOG_FILES = [
+    "CHANGELOG.md",
+    "CHANGELOG.rst",
+    "CHANGELOG.txt",
+    "CHANGELOG",
+    "CHANGES.md",
+    "CHANGES.rst",
+    "CHANGES.txt",
+    "CHANGES",
+    "HISTORY.md",
+    "HISTORY.rst",
+    "NEWS.md",
+    "NEWS",
+    "docs/changelog.md",
+    "docs/CHANGELOG.md",
+    "docs/changelog.rst",
+]
+
+
+def find_changelog(path: Path) -> str | None:
+    """Return the repository-relative path of the changelog, if any (shared by several checks)."""
+    for f in CHANGELOG_FILES:
+        if (path / f).is_file():
+            return f
+    return None
+
+
 def check_changelog(repo_path: str) -> CheckResult:
     """Check for CHANGELOG file."""
     path = Path(repo_path)
-    changelog_files = ["CHANGELOG.md", "CHANGELOG.txt", "CHANGELOG", "CHANGES.md", "CHANGES"]
-
-    for f in changelog_files:
-        if (path / f).exists():
-            content = (path / f).read_text(errors="ignore")
-            has_entries = (
-                len([l for l in content.splitlines() if l.strip().startswith("##") or l.strip().startswith("-")]) > 0
-            )
-            return CheckResult(
-                name="Changelog",
-                status=CheckStatus.PASS if has_entries else CheckStatus.WARN,
-                message=f"Changelog found: {f}" + ("" if has_entries else " (but may be empty)"),
-                details=[f"File: {f}", f"Has entries: {has_entries}"],
-                rsqkit_url="https://everse.software/RSQKit/releasing_software",
-                category="documentation",
-            )
+    f = find_changelog(path)
+    if f:
+        content = (path / f).read_text(errors="ignore")
+        has_entries = any(line.strip().startswith(("#", "-", "*", "=", "v")) for line in content.splitlines())
+        return CheckResult(
+            name="Changelog",
+            status=CheckStatus.PASS if has_entries else CheckStatus.WARN,
+            message=f"Changelog found: {f}" + ("" if has_entries else " (but may be empty)"),
+            details=[f"File: {f}", f"Has entries: {has_entries}"],
+            rsqkit_url="https://everse.software/RSQKit/releasing_software",
+            category="documentation",
+        )
 
     return CheckResult(
         name="Changelog",

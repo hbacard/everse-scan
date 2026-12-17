@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from everse_scan import __version__
+from everse_scan.context.git_history import SHALLOW_NOTE
 from everse_scan.reporters.adaptive import ROLES, generate_adaptive_markdown
 from everse_scan.reporters.diff import (
     generate_diff_markdown,
@@ -191,6 +192,8 @@ def _run(args: argparse.Namespace) -> int:
         raise CliError(f"baseline file '{args.diff}' not found")
 
     result = _scan(args.repo, integrations)
+    if result.shallow_clone:
+        print(f"Warning: {SHALLOW_NOTE}", file=sys.stderr)
 
     # Save baseline if requested
     if args.save:

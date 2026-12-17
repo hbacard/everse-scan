@@ -10,6 +10,7 @@ LIFECYCLE_EARLY = "early"
 LIFECYCLE_ACTIVE = "active_dev"
 LIFECYCLE_MAINTENANCE = "maintenance"
 LIFECYCLE_PUBLISHED = "published"
+LIFECYCLE_UNKNOWN = "unknown"
 
 
 @dataclass
@@ -79,7 +80,15 @@ def _has_doi(path: Path) -> bool:
 
 def detect_lifecycle(repo_path: str) -> LifecycleResult:
     """Detect the lifecycle stage of a repository."""
+    from everse_scan.context.git_history import is_shallow
+
     path = Path(repo_path)
+
+    if is_shallow(path):
+        return LifecycleResult(
+            stage=LIFECYCLE_UNKNOWN,
+            justification="Shallow clone: git history is truncated, lifecycle stage cannot be determined",
+        )
 
     commit_count = _git_commit_count(path)
     recent_commits = _git_recent_commits(path)
@@ -101,7 +110,7 @@ def detect_lifecycle(repo_path: str) -> LifecycleResult:
     if commit_count < 10:
         return LifecycleResult(
             stage=LIFECYCLE_EARLY,
-            justification=f"< 10 commits ({commit_count}), no tags, early development",
+            justification=f"< 10 commits ({commit_count}), {tag_count} tags, early development",
         )
 
     return LifecycleResult(

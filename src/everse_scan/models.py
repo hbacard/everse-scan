@@ -89,6 +89,7 @@ class ScanResult:
     funder_label: str = ""
     funder_grant_ids: list[str] = field(default_factory=list)
     funder_confidence: str = "low"
+    shallow_clone: bool = False
     checks: list[CheckResult] = field(default_factory=list)
 
     @property
@@ -124,6 +125,7 @@ class ScanResult:
             "funder_label": self.funder_label,
             "funder_grant_ids": self.funder_grant_ids,
             "funder_confidence": self.funder_confidence,
+            "shallow_clone": self.shallow_clone,
             "summary": {
                 "total": self.total,
                 "passed": self.passed,

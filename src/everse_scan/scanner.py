@@ -44,6 +44,7 @@ from everse_scan.checks.structure import check_structure
 from everse_scan.checks.tests import check_tests
 from everse_scan.checks.version_control import check_version_control
 from everse_scan.context.funder import detect_funder
+from everse_scan.context.git_history import is_shallow
 from everse_scan.context.lifecycle import LifecycleResult, detect_lifecycle
 from everse_scan.context.tier import TierResult, detect_tier
 from everse_scan.languages.detector import LanguageInfo, detect_languages
@@ -221,5 +222,6 @@ def scan_repo(
         funder_label=funder_result.funder_label,
         funder_grant_ids=funder_result.grant_ids,
         funder_confidence=funder_result.confidence,
+        shallow_clone=is_shallow(path),
         checks=checks,
     )
