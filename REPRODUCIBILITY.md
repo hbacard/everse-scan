@@ -25,8 +25,8 @@ pdm install -d --frozen
 <summary>Container (fully pinned runtime)</summary>
 
 ```bash
-docker build -t everse-scan:0.5.0 .
-docker run --rm -v "$PWD:/work" everse-scan:0.5.0 . --format both -o report
+docker build -t everse-scan:0.6.0 .
+docker run --rm -v "$PWD:/work" everse-scan:0.6.0 . --format both -o report
 ```
 
 </details>

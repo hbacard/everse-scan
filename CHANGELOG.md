@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 
 - Language support beyond Python, validated on 23 real repositories (GitHub
@@ -24,6 +26,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **C#**: language detection, xUnit/NUnit/MSTest, .NET projects, analyzers.
 - Shared tooling detection (`checks/tooling.py`): linters and formatters are
   found through config files and through CI, Makefile, task runners and hooks.
+
+- Community & collaboration files: `CODEOWNERS`, pull request template, issue
+  templates, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+- Continuous integration workflow (`.github/workflows/ci.yml`) running tests,
+  linting, and build checks on Python 3.12–3.13.
+- Security & secret management: `SECURITY.md` and a pre-commit configuration
+  with gitleaks.
+- Reproducibility & sustainability documentation: `Dockerfile`,
+  `REPRODUCIBILITY.md`, `DMP.md`, `SUSTAINABILITY.md`.
+- Developer experience: `.editorconfig`, `docs/api.md`.
+- Metadata: `.zenodo.json`, DOI identifier in `CITATION.cff` and `codemeta.json`.
+
+### Changed
+
+- GitLab-hosted repositories are now fully supported, not just GitHub ones:
+  - CI/CD: `.gitlab-ci.yml` content is analyzed for test/lint/matrix jobs, and
+    Renovate is recognized as the GitLab dependency-update bot.
+  - Remote URL scans use a full clone, so commit counts and release tags are
+    accurate for GitHub and GitLab.
+  - Collaboration & security: GitLab merge-request and issue templates
+    (`.gitlab/merge_request_templates/`, `.gitlab/issue_templates/`) and
+    CODEOWNERS (root/`docs/`/`.gitlab/`) are detected.
+  - Layout conventions: `doc/`, `documentation/`, `documentations/` count as a
+    docs directory; C++/CMake layouts (`source/`, `GTest/`, `example`) are
+    recognized; `.cxx`/`.cc` test files detected with Google Test/CTest.
+  - Generated/build/IDE output (`doxygen/`, `cmake-build-*`, `.idea`) is
+    excluded from language, structure, test, security and docstring scans, so a
+    C++ project with doxygen HTML is no longer misdetected as JavaScript.
+  - `CeCILL` (and `CeCILL-B`) license text is now recognized in `LICENCE.txt`.
+- Scan report reflects these fixes: verified on a real GitLab C++ repository
+  (1598 commits) with language detection, license, tests and structure corrected.
 
 ### Fixed
 
@@ -70,40 +103,6 @@ Fixes from user feedback after a scan of lowFAT (Django app):
   lint jobs detected through real tools; fixtures and property names in code
   are no longer reported as secrets.
 
-
-### Added
-
-- Community & collaboration files: `CODEOWNERS`, pull request template, issue
-  templates, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
-- Continuous integration workflow (`.github/workflows/ci.yml`) running tests,
-  linting, and build checks on Python 3.12–3.13.
-- Security & secret management: `SECURITY.md` and a pre-commit configuration
-  with gitleaks.
-- Reproducibility & sustainability documentation: `Dockerfile`,
-  `REPRODUCIBILITY.md`, `DMP.md`, `SUSTAINABILITY.md`.
-- Developer experience: `.editorconfig`, `docs/api.md`.
-- Metadata: `.zenodo.json`, DOI identifier in `CITATION.cff` and `codemeta.json`.
-
-### Changed
-
-- GitLab-hosted repositories are now fully supported, not just GitHub ones:
-  - CI/CD: `.gitlab-ci.yml` content is analyzed for test/lint/matrix jobs, and
-    Renovate is recognized as the GitLab dependency-update bot.
-  - Remote URL scans use a full clone, so commit counts and release tags are
-    accurate for GitHub and GitLab.
-  - Collaboration & security: GitLab merge-request and issue templates
-    (`.gitlab/merge_request_templates/`, `.gitlab/issue_templates/`) and
-    CODEOWNERS (root/`docs/`/`.gitlab/`) are detected.
-  - Layout conventions: `doc/`, `documentation/`, `documentations/` count as a
-    docs directory; C++/CMake layouts (`source/`, `GTest/`, `example`) are
-    recognized; `.cxx`/`.cc` test files detected with Google Test/CTest.
-  - Generated/build/IDE output (`doxygen/`, `cmake-build-*`, `.idea`) is
-    excluded from language, structure, test, security and docstring scans, so a
-    C++ project with doxygen HTML is no longer misdetected as JavaScript.
-  - `CeCILL` (and `CeCILL-B`) license text is now recognized in `LICENCE.txt`.
-- Scan report reflects these fixes: verified on a real GitLab C++ repository
-  (1598 commits) with language detection, license, tests and structure corrected.
-
 ## [0.5.0] - 2026-11-11
 
 ### Added
@@ -142,3 +141,7 @@ Fixes from user feedback after a scan of lowFAT (Django app):
   extended checks (35+ RSQKit tasks), `--use` flag, RSQKit knowledge base.
 - **M6** — funder compliance: funder detection (Horizon Europe, NSF, Wellcome,
   DFG, ANR, UKRI, Helmholtz), requirement profiles, funder compliance section.
+
+[Unreleased]: https://github.com/hbacard/everse-scan/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hbacard/everse-scan/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/hbacard/everse-scan/releases/tag/v0.5.0

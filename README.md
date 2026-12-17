@@ -4,7 +4,7 @@ Scan your research software repository and get a structured quality and FAIR com
 
 ## Badges
 
-![Version](https://img.shields.io/badge/version-0.5.0-blue)
+![Version](https://img.shields.io/badge/version-0.6.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-108%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
