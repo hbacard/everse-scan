@@ -104,6 +104,16 @@ TOOLS: dict[str, tuple[str, list[str], str | None]] = {
         r"EnableNETAnalyzers|AnalysisLevel|AnalysisMode|StyleCop\.Analyzers|Roslynator|TreatWarningsAsErrors",
     ),
     "dotnet format": ("formatter", [], r"dotnet[- ]format|\bcsharpier\b"),
+    # Java / Kotlin (Maven and Gradle plugins)
+    "Checkstyle": ("linter", ["checkstyle.xml", "config/checkstyle/checkstyle.xml"], r"checkstyle"),
+    "SpotBugs": ("linter", ["spotbugs-exclude.xml"], r"spotbugs"),
+    "PMD": ("linter", [], r"maven-pmd-plugin|\bpmd\b"),
+    "Error Prone": ("linter", [], r"error_prone|errorprone"),
+    "OpenRewrite": ("linter", [], r"rewrite-static-analysis"),
+    "detekt": ("linter", ["detekt.yml"], r"\bdetekt\b"),
+    "ktlint": ("both", [], r"\bktlint\b"),
+    "Spotless": ("formatter", [], r"spotless"),
+    "google-java-format": ("formatter", [], r"google-java-format|googleJavaFormat|palantir-java-format"),
     # Shell
     "shellcheck": ("linter", [".shellcheckrc"], r"\bshellcheck\b"),
 }
@@ -121,6 +131,8 @@ RECOMMENDED = {
     "Go": ("golangci-lint", "gofmt (enforce it in CI, e.g. via golangci-lint)"),
     "Rust": ("clippy (cargo clippy in CI)", "rustfmt (cargo fmt --check in CI)"),
     "C#": (".NET analyzers (EnableNETAnalyzers / AnalysisLevel)", "dotnet format"),
+    "Java": ("Checkstyle, SpotBugs or Error Prone", "Spotless with google-java-format"),
+    "Kotlin": ("detekt", "ktlint"),
 }
 
 
@@ -140,6 +152,10 @@ def tooling_text(path: Path) -> str:
     # .NET: analyzer settings usually live in project files
     for proj in list(path.glob("*.csproj"))[:20] + list(path.glob("src/*/*.csproj"))[:20]:
         texts.append(_read(proj))
+    # JVM: plugins are declared in pom.xml / build.gradle(.kts), modules and build logic
+    from everse_scan.checks.jvm import build_text
+
+    texts.append(build_text(path))
     return "\n".join(texts)
 
 

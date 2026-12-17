@@ -20,6 +20,12 @@ LOCKFILES = {
     "renv.lock": ("renv", "R"),
     "Manifest.toml": ("Pkg", "Julia"),
     "Gemfile.lock": ("bundler", "Ruby"),
+    "gradle.lockfile": ("gradle", "Java"),
+    "gradle/verification-metadata.xml": ("gradle", "Java"),
+    "conan.lock": ("conan", "C/C++"),
+    "MODULE.bazel.lock": ("bazel", "C/C++"),
+    "packages.lock.json": ("nuget", "C#"),
+    "flake.lock": ("nix", "any"),
 }
 
 CONTAINER_FILES = {"Dockerfile", "docker-compose.yml", "docker-compose.yaml"}
@@ -95,8 +101,15 @@ def check_reproducible_envs(repo_path: str, language: str | None = None) -> Chec
     else:
         status = CheckStatus.WARN
         msg = "No lockfile or container configuration found"
+        lock_rec = {
+            "Java": "Gradle dependency locking (gradle.lockfile) or dependency verification",
+            "C/C++": "a pinned package manager manifest (vcpkg.json with builtin-baseline, conan.lock)",
+            "Rust": "a committed Cargo.lock (for applications)",
+            "C#": "NuGet lock files (RestorePackagesWithLockFile)",
+            "Go": "a committed go.sum",
+        }.get(language or "", "a lockfile (uv.lock for Python, package-lock.json for JS)")
         recs = [
-            "Add a lockfile for reproducible installs (uv.lock for Python, package-lock.json for JS)",
+            f"Add {lock_rec} for reproducible installs",
             "Or use a Dockerfile / Nix flake for full environment reproducibility",
         ]
 
