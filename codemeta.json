@@ -18,8 +18,8 @@
   "description": "Research repository analysis tool: generates a structured report on software quality and FAIR compliance with EVERSE/RSQKit practices",
   "license": "https://spdx.org/licenses/MIT",
   "programmingLanguage": "Python",
-  "softwareVersion": "0.5.0",
-  "version": "0.5.0",
+  "softwareVersion": "0.6.0",
+  "version": "0.6.0",
   "developmentStatus": "https://www.repostatus.org/#active",
   "dateCreated": "2026-11-11",
   "keywords": ["EVERSE", "RSQKit", "FAIR", "Research Software", "code-quality"]

@@ -26,8 +26,8 @@ keywords:
   - Research Software
   - code-quality
 license: MIT
-version: 0.5.0
-date-released: 2026-11-11
+version: 0.6.0
+date-released: 2026-12-17
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24243032
