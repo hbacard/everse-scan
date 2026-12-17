@@ -4,19 +4,44 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from everse_scan.models import CheckResult, CheckStatus
 
-SECRET_PATTERNS = [
+# High-confidence patterns: the format itself identifies a real credential.
+# A match is reported as a critical finding wherever it appears.
+HIGH_CONFIDENCE_PATTERNS = [
     (r"sk-[a-zA-Z0-9]{20,}", "OpenAI API key"),
     (r"ghp_[a-zA-Z0-9]{36}", "GitHub personal access token"),
     (r"gho_[a-zA-Z0-9]{36}", "GitHub OAuth token"),
+    (r"glpat-[a-zA-Z0-9_\-]{20,}", "GitLab personal access token"),
     (r"AKIA[0-9A-Z]{16}", "AWS access key"),
-    (r"-----BEGIN (RSA |EC )?PRIVATE KEY-----", "Private key"),
-    (r"api[_-]?key\s*=\s*['\"][a-zA-Z0-9]{20,}['\"]", "Hardcoded API key"),
-    (r"password\s*=\s*['\"][^'\"]+['\"]", "Hardcoded password"),
+    (r"-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----", "Private key"),
 ]
+
+# Generic patterns: an assignment that *looks* like a credential. These are
+# heuristics with many false positives (test logins, placeholders, docs), so a
+# match outside test code is reported as a warning to verify, never as critical.
+GENERIC_PATTERNS = [
+    (r"api[_-]?key\s*=\s*['\"]([a-zA-Z0-9]{20,})['\"]", "Hardcoded API key"),
+    (r"password\s*=\s*['\"]([^'\"]+)['\"]", "Hardcoded password"),
+]
+
+# Values that are obviously not real secrets.
+_PLACEHOLDER_RE = re.compile(
+    r"^(?:\*+|x+|\.{3}|"
+    r"(?:change[_-]?me|changeit|password|passwd|secret|example|sample|dummy|fake|test|testing|"
+    r"placeholder|your[_-]?\w*|todo|none|null|redacted)\w*)$"
+    r"|^[<{$%].*|.*[>}]$",
+    re.IGNORECASE,
+)
+
+TEST_DIR_NAMES = {"test", "tests", "testing", "spec", "specs", "fixtures", "__tests__", "testdata", "test_data"}
+TEST_FILE_RE = re.compile(
+    r"^(?:test_.*|.*_test|.*_tests|tests?|conftest|testwrapper|.*\.(?:test|spec))\.[a-z]+$",
+    re.IGNORECASE,
+)
 
 SECRET_FILE_EXTS = {
     ".py",
@@ -52,73 +77,130 @@ IGNORE_DIRS = {
 }
 
 
-def _scan_secrets(path: Path) -> list[tuple[str, str]]:
-    findings: list[tuple[str, str]] = []
+def is_test_path(rel_path: Path) -> bool:
+    """Return True if a repository-relative path is test or fixture code."""
+    if any(part.lower() in TEST_DIR_NAMES for part in rel_path.parts[:-1]):
+        return True
+    return bool(TEST_FILE_RE.match(rel_path.name))
+
+
+def _is_placeholder(value: str) -> bool:
+    return bool(_PLACEHOLDER_RE.match(value.strip()))
+
+
+@dataclass
+class SecretFinding:
+    path: str
+    line: int
+    kind: str
+    confidence: str  # "high" or "low"
+    in_test: bool = False
+
+
+def _iter_candidate_files(path: Path):
     for root, dirs, files in os.walk(path):
-        if any(p in IGNORE_DIRS for p in Path(root).parts):
-            dirs.clear()
-            continue
+        dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
         for f in files:
             fpath = Path(root) / f
             if fpath.suffix in SECRET_FILE_EXTS or f == ".env":
-                try:
-                    content = fpath.read_text(errors="ignore")
-                    for pattern, name in SECRET_PATTERNS:
-                        if re.search(pattern, content):
-                            findings.append((str(fpath.relative_to(path)), name))
-                except (FileNotFoundError, OSError):
-                    pass
+                yield fpath
+
+
+def find_secrets(path: Path) -> list[SecretFinding]:
+    """Scan a repository for potential secrets, with a confidence level per finding."""
+    findings: list[SecretFinding] = []
+    for fpath in _iter_candidate_files(path):
+        try:
+            content = fpath.read_text(errors="ignore")
+        except OSError:
+            continue
+        rel = fpath.relative_to(path)
+        in_test = is_test_path(rel)
+        seen: set[str] = set()
+        for lineno, line in enumerate(content.splitlines(), 1):
+            for pattern, name in HIGH_CONFIDENCE_PATTERNS:
+                if name not in seen and re.search(pattern, line):
+                    seen.add(name)
+                    findings.append(SecretFinding(str(rel), lineno, name, "high", in_test))
+            for pattern, name in GENERIC_PATTERNS:
+                if name in seen:
+                    continue
+                m = re.search(pattern, line, re.IGNORECASE)
+                if m and not _is_placeholder(m.group(1)):
+                    seen.add(name)
+                    findings.append(SecretFinding(str(rel), lineno, name, "low", in_test))
     return findings
 
 
 def check_security(repo_path: str) -> CheckResult:
     path = Path(repo_path)
-    secrets = _scan_secrets(path)
+    all_findings = find_secrets(path)
+    critical = [f for f in all_findings if f.confidence == "high"]
+    suspicious = [f for f in all_findings if f.confidence == "low" and not f.in_test]
+    ignored_test = [f for f in all_findings if f.confidence == "low" and f.in_test]
+
     # Dependabot on GitHub, Renovate on GitLab (or GitHub)
     has_dependabot = (
         (path / ".github" / "dependabot.yml").exists()
+        or (path / ".github" / "dependabot.yaml").exists()
         or (path / "renovate.json").exists()
         or (path / ".renovaterc").exists()
         or (path / ".renovaterc.json").exists()
     )
-    has_codeowners = False
-    for p in [
-        path / ".github" / "CODEOWNERS",
-        path / "CODEOWNERS",
-        path / "docs" / "CODEOWNERS",
-        path / ".gitlab" / "CODEOWNERS",
-    ]:
-        if p.exists():
-            has_codeowners = True
-            break
+    has_codeowners = any(
+        p.exists()
+        for p in [
+            path / ".github" / "CODEOWNERS",
+            path / "CODEOWNERS",
+            path / "docs" / "CODEOWNERS",
+            path / ".gitlab" / "CODEOWNERS",
+        ]
+    )
     has_security_policy = (path / "SECURITY.md").exists() or (path / ".github" / "SECURITY.md").exists()
 
     details = [
-        f"Secrets found: {len(secrets)}",
+        f"High-confidence secrets (tokens, keys): {len(critical)}",
+        f"Possible hardcoded credentials to verify: {len(suspicious)}",
         f"Dependency bot (Dependabot/Renovate): {'yes' if has_dependabot else 'no'}",
         f"CODEOWNERS: {'yes' if has_codeowners else 'no'}",
         f"Security policy: {'yes' if has_security_policy else 'no'}",
     ]
+    for f in (critical + suspicious)[:5]:
+        tag = "" if f.confidence == "high" else " (heuristic, please verify)"
+        details.append(f"  {f.kind} in {f.path}:{f.line}{tag}")
+    if ignored_test:
+        files = sorted({f.path for f in ignored_test})
+        details.append(
+            f"Ignored {len(ignored_test)} credential-like value(s) in test code, assumed to be test fixtures: "
+            + ", ".join(files[:3])
+            + (" ..." if len(files) > 3 else "")
+        )
 
-    if secrets:
-        for fpath, sname in secrets[:5]:
-            details.append(f"  {sname} in {fpath}")
+    if critical:
         return CheckResult(
             name="Security",
             status=CheckStatus.FAIL,
-            message=f"CRITICAL: {len(secrets)} potential secret(s) found in repository",
+            message=f"CRITICAL: {len(critical)} high-confidence secret(s) found in repository",
             details=details,
             recommendations=[
-                "Remove hardcoded secrets immediately",
-                "Use environment variables or secret managers instead",
-                "Rotate any exposed credentials",
+                "Remove the hardcoded secrets and purge them from git history",
+                "Rotate the exposed credentials: they must be considered compromised",
+                "Use environment variables or a secret manager instead",
             ],
             rsqkit_url="https://everse.software/RSQKit/research_software_security",
             category="security",
         )
 
     score = sum([has_dependabot, has_codeowners, has_security_policy])
-    if score >= 2:
+    recs = []
+    if suspicious:
+        status = CheckStatus.WARN
+        msg = f"{len(suspicious)} possible hardcoded credential(s) to verify"
+        recs.append(
+            "Check the flagged values: if they are real credentials, move them to environment variables "
+            "or a secret manager; if they are placeholders, consider marking them as such"
+        )
+    elif score >= 2:
         status = CheckStatus.PASS
         msg = "Good security practices"
     elif score >= 1:
@@ -128,7 +210,6 @@ def check_security(repo_path: str) -> CheckResult:
         status = CheckStatus.WARN
         msg = "No security tools or policies found"
 
-    recs = []
     if not has_dependabot:
         recs.append(
             "Add Dependabot (.github/dependabot.yml) or Renovate (renovate.json) for dependency vulnerability scanning"
