@@ -8,6 +8,9 @@ from pathlib import Path
 
 from everse_scan.models import CheckResult, CheckStatus
 
+# Source files that count as tests when they live under a test/ or tests/ directory
+NATIVE_TEST_EXTS = {".c", ".cc", ".cpp", ".cxx", ".c++", ".m", ".mm", ".tcl", ".test", ".bats", ".t", ".f90"}
+
 
 def _find_test_files(path: Path) -> list[str]:
     test_patterns = [
@@ -18,7 +21,15 @@ def _find_test_files(path: Path) -> list[str]:
         "*.test.js",
         "*.spec.js",
         "test_*.cpp",
+        "test_*.c",
+        "test_*.cc",
+        "test-*.c",
         "*_test.cpp",
+        "*-test.cc",
+        "*-test.cpp",
+        "*_unittest.cc",
+        "*_unittest.cpp",
+        "*_tests.cpp",
         "*_test.cxx",
         "*_test.cc",
         "*.test.ts",
@@ -57,6 +68,9 @@ def _find_test_files(path: Path) -> list[str]:
         in_tests_dir = any(p in ("tests", "test") for p in Path(root).relative_to(path).parts)
         for f in files:
             if any(Path(f).match(pattern) for pattern in test_patterns):
+                results.append(str(Path(root) / f))
+            elif in_tests_dir and Path(f).suffix in NATIVE_TEST_EXTS:
+                # C/C++ and script-based suites have no naming convention: sources under test(s)/ are tests
                 results.append(str(Path(root) / f))
             elif f.endswith(".rs") and (in_tests_dir or _has_inline_rust_tests(Path(root) / f)):
                 # Rust: integration tests in tests/, unit tests inline in #[cfg(test)] modules
@@ -187,14 +201,13 @@ def _detect_test_framework(path: Path, language: str | None, test_files: list[st
         if runtests.exists():
             return "Test.jl"
 
-    if language == "C/C++":
-        if (path / "GTest").is_dir() or (path / "gtest").is_dir():
-            return "Google Test"
-        cmake = path / "CMakeLists.txt"
-        if cmake.exists() and "gtest" in cmake.read_text(errors="ignore").lower():
-            return "Google Test"
-        if cmake.exists() and "enable_testing" in cmake.read_text(errors="ignore").lower():
-            return "CTest"
+    if language == "C/C++" or language is None:
+        from everse_scan.checks.native import test_framework
+        from everse_scan.checks.tooling import tooling_text
+
+        fw = test_framework(path, test_files or [], tooling_text(path))
+        if fw:
+            return fw
 
     return None
 

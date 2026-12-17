@@ -140,10 +140,16 @@ def check_packaging(repo_path: str, language: str | None = None) -> CheckResult:
             score += 1 + has_id + has_version
             details.append(f".NET projects: {len(projects)} found, package id={has_id}, version={has_version}")
 
-    if language in ("C/C++", None) and (path / "CMakeLists.txt").exists():
-        packaging_found.append("CMakeLists.txt")
-        score += 2
-        details.append("CMakeLists.txt: present")
+    if language in ("C/C++", None):
+        from everse_scan.checks.native import packaging_info
+
+        native_found, native_score, native_details = packaging_info(path)
+        if native_found:
+            packaging_found.extend(native_found[:3])
+            score += native_score
+            details.extend(native_details)
+            if native_score < 3:
+                recs.append("Declare a project version and install rules (e.g. project(... VERSION x.y) + install())")
 
     if not packaging_found:
         return CheckResult(
