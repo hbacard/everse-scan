@@ -96,6 +96,6 @@ def check_structure(repo_path: str) -> CheckResult:
         message=msg,
         details=details,
         recommendations=recs,
-        rsqkit_url="https://everse.software/RSQKit/software_project_structure",
+        rsqkit_url="https://everse.software/RSQKit/structuring_software_projects",
         category="quality",
     )

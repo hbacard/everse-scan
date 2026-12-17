@@ -24,7 +24,7 @@ class RSQKitTask:
     description: str = ""
 
 
-# Full RSQKit task catalogue (35+ tasks)
+# Catalogue of everse-scan checks and the RSQKit task each one maps to
 TASKS: list[RSQKitTask] = [
     # --- FAIR & metadata ---
     RSQKitTask(
@@ -147,7 +147,7 @@ TASKS: list[RSQKitTask] = [
     RSQKitTask(
         "dependency_management",
         "Dependency management",
-        f"{RSQKIT_BASE}/software_maintenance",
+        f"{RSQKIT_BASE}/maintaining_research_software",
         "engineering",
         "check_dependency_management",
         "low",
@@ -202,7 +202,15 @@ TASKS: list[RSQKitTask] = [
         "low",
         "medium",
     ),
-    RSQKitTask("code_of_conduct", "Code of conduct", "", "documentation", "check_code_of_conduct", "low", "low"),
+    RSQKitTask(
+        "code_of_conduct",
+        "Code of conduct",
+        f"{RSQKIT_BASE}/code_of_conduct",
+        "documentation",
+        "check_code_of_conduct",
+        "low",
+        "low",
+    ),
     RSQKitTask("issue_templates", "Issue templates", "", "documentation", "check_issue_templates", "low", "low"),
     # --- Security ---
     RSQKitTask(
@@ -273,7 +281,7 @@ TASKS: list[RSQKitTask] = [
     RSQKitTask(
         "sustainability_plan",
         "Software sustainability plan",
-        f"{RSQKIT_BASE}/software_maintenance",
+        f"{RSQKIT_BASE}/sustain_long_term",
         "sustainability",
         "check_sustainability_plan",
         "low",
@@ -308,6 +316,68 @@ TASKS: list[RSQKitTask] = [
         "low",
     ),
 ]
+
+
+# Task pages published in RSQKit (pages/tasks/*.md, page_id and title), used to
+# tell users which RSQKit tasks the scan does NOT evaluate. Meta pages about
+# contributing to RSQKit itself (e.g. writing_task_pages) are excluded.
+# Source: https://github.com/EVERSE-ResearchSoftware/RSQKit (synced 2026-12).
+RSQKIT_TASK_PAGES: list[tuple[str, str]] = [
+    ("archiving_software", "Archiving software"),
+    ("ci_cd", "Continuous Integration and Continuous Delivery/Deployment"),
+    ("ci_testing_matrices", "Managing complex CI testing matrices"),
+    ("citing_software", "Citing software"),
+    ("code_of_conduct", "Creating and enforcing a code of conduct"),
+    ("code_review", "Performing a code review"),
+    ("complete_software_metadata_codemeta", "Creating software metadata with CodeMeta"),
+    ("computational_workflows", "Computational workflows"),
+    ("creating_good_readme", "Creating a good README"),
+    ("credit_recognition_research_software", "Credit and recognition for research software"),
+    ("documenting_code", "Documenting code"),
+    ("documenting_software_project", "Documenting a software project"),
+    ("documenting_software_readthedocs", "Documenting software using Read The Docs"),
+    ("dynamic_analysis", "Conducting dynamic analysis"),
+    ("equity_diversity_inclusion", "Fostering equity, diversity, and inclusion"),
+    ("fair_rs", "Adopting FAIR research software practices"),
+    ("future_proofing", "Future-proofing your research software"),
+    ("improving_environmental_sustainability", "Improving environmental sustainability"),
+    ("languages_tools_infrastructures", "Choosing languages, tools & infrastructures"),
+    ("licensing_software", "Licensing software"),
+    ("maintaining_research_software", "Maintaining research software"),
+    ("org_gitlab_ci_infra_for_github_project", "Using organisational GitLab CI for a GitHub project"),
+    ("packaging_software", "Packaging software"),
+    ("performance_profiling_and_optimization", "Performance: profiling and optimisation"),
+    ("publishing_software", "Publishing software"),
+    ("releasing_software", "Releasing software"),
+    ("reproducible_software_environments", "Reproducible software environments"),
+    ("research_software_security", "Improving research software security"),
+    ("software_documentation", "Software documentation"),
+    ("software_identifiers", "Software identifiers"),
+    ("software_management_planning", "Software Management Planning"),
+    ("software_metadata", "Software metadata"),
+    ("static_analysis", "Using static analysis"),
+    ("structuring_software_projects", "Software project structure"),
+    ("sustain_long_term", "Sustaining a research software project"),
+    ("task_automation_github_actions", "Task automation using GitHub Actions"),
+    ("task_automation_gitlab_ci_cd", "Task automation using GitLab CI/CD"),
+    ("testing_software", "Testing software"),
+    ("using_containers", "Using containers"),
+    ("using_version_control", "Using version control"),
+    ("writing_readable_code", "Writing readable code"),
+    ("writing_research_software_story", "Writing a Research Software Story"),
+]
+
+
+def task_page_url(page_id: str) -> str:
+    return f"{RSQKIT_BASE}/{page_id}"
+
+
+def split_task_pages(evaluated_urls: set[str]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Split RSQKit task pages into (evaluated, not evaluated) given the URLs the checks map to."""
+    slugs = {u.rstrip("/").rsplit("/", 1)[-1] for u in evaluated_urls if u.startswith(RSQKIT_BASE)}
+    evaluated = [(pid, title) for pid, title in RSQKIT_TASK_PAGES if pid in slugs]
+    not_evaluated = [(pid, title) for pid, title in RSQKIT_TASK_PAGES if pid not in slugs]
+    return evaluated, not_evaluated
 
 
 def get_task(task_id: str) -> RSQKitTask | None:

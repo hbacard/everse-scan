@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from everse_scan.knowledge.rsqkit import split_task_pages, task_page_url
 from everse_scan.models import CheckStatus, ScanResult
 from everse_scan.priorities import (
     CRITICAL_FIX,
@@ -20,36 +21,6 @@ STATUS_ICONS = {
     CheckStatus.FAIL: "❌ Fail",
     CheckStatus.NA: "⬜ N/A",
 }
-
-# Tasks not covered by the scan
-UNCOVERED_TASKS = [
-    ("Archiving software", "https://everse.software/RSQKit/archiving_software"),
-    ("Future proofing", "https://everse.software/RSQKit/future_proofing"),
-    ("Performance profiling", "https://everse.software/RSQKit/performance_profiling_and_optimization"),
-    ("Environmental sustainability", "https://everse.software/RSQKit/improving_environmental_sustainability"),
-    ("Computational workflows", "https://everse.software/RSQKit/computational_workflows"),
-]
-
-# All evaluated tasks (for the disclosure section)
-EVALUATED_TASKS = [
-    ("README", "https://everse.software/RSQKit/creating_good_readme"),
-    ("Licensing", "https://everse.software/RSQKit/licensing_software"),
-    ("Citation", "https://everse.software/RSQKit/citing_software"),
-    ("Codemeta", "https://everse.software/RSQKit/complete_software_metadata_codemeta"),
-    ("Project structure", "https://everse.software/RSQKit/software_project_structure"),
-    ("Version control", "https://everse.software/RSQKit/using_version_control"),
-    ("Testing", "https://everse.software/RSQKit/testing_software"),
-    ("Documentation", "https://everse.software/RSQKit/software_documentation"),
-    ("CI/CD", "https://everse.software/RSQKit/ci_cd"),
-    ("Packaging", "https://everse.software/RSQKit/packaging_software"),
-    ("Static analysis", "https://everse.software/RSQKit/static_analysis"),
-    ("Security", "https://everse.software/RSQKit/research_software_security"),
-    ("Reproducible environments", "https://everse.software/RSQKit/reproducible_software_environments"),
-    ("Code review", "https://everse.software/RSQKit/code_review"),
-    ("Software identifiers", "https://everse.software/RSQKit/software_identifiers"),
-    ("Releasing", "https://everse.software/RSQKit/releasing_software"),
-    ("Readable code", "https://everse.software/RSQKit/writing_readable_code"),
-]
 
 
 def _quality_dimensions(result: ScanResult) -> list[tuple[str, str, str]]:
@@ -85,6 +56,25 @@ def _quality_dimensions(result: ScanResult) -> list[tuple[str, str, str]]:
         ),
         ("Reusability", dim_status(["LICENSE", "README", "Documentation"]), "LICENSE, README, Documentation"),
     ]
+
+
+def _coverage_section(result: ScanResult) -> list[str]:
+    """Disclose which RSQKit task pages the scan does and does not evaluate."""
+    urls = {c.rsqkit_url for c in result.checks if c.rsqkit_url}
+    evaluated, not_evaluated = split_task_pages(urls)
+    total = len(evaluated) + len(not_evaluated)
+    lines = ["### Non-evaluated Tasks", ""]
+    lines.append(
+        f"> This scan ran {result.total} checks, covering {len(evaluated)} of the {total} RSQKit task pages. "
+        "The following RSQKit tasks are **not** evaluated:"
+    )
+    lines.append(">")
+    for page_id, title in not_evaluated:
+        lines.append(f"> - [{title}]({task_page_url(page_id)})")
+    lines.append(">")
+    lines.append("> See the [complete list of RSQKit tasks](https://everse.software/RSQKit/tasks).")
+    lines.append("")
+    return lines
 
 
 def _tier_label(tier: str) -> str:
@@ -249,16 +239,7 @@ def generate_markdown(result: ScanResult) -> str:
     lines.append("")
 
     # Disclosure
-    lines.append("### Non-evaluated Tasks")
-    lines.append("")
-    lines.append(
-        f"> ⚠️ This scan evaluates {result.total} of the 35+ RSQKit tasks. The following tasks are **not** evaluated:"
-    )
-    lines.append(">")
-    for name, url in UNCOVERED_TASKS:
-        lines.append(f"> - [{name}]({url})")
-    lines.append("> - ... (see [complete list](https://everse.software/RSQKit/tasks))")
-    lines.append("")
+    lines.extend(_coverage_section(result))
     lines.append("---")
     lines.append("")
 
