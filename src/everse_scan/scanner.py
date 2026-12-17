@@ -91,6 +91,20 @@ def _read_ai_intensity_profile(repo_path: str) -> AIIntensityProfile:
 INTEGRATIONS = ("howfairis", "cffconvert", "codemeta")
 
 
+def _safe_check(name: str, func, *args) -> CheckResult:
+    """Run one check; an unexpected error is reported for that check instead of aborting the scan."""
+    try:
+        return func(*args)
+    except Exception as exc:  # noqa: BLE001 - a single faulty check must not break the whole report
+        return CheckResult(
+            name=name,
+            status=CheckStatus.WARN,
+            message=f"Check could not be completed ({type(exc).__name__})",
+            details=[f"Internal error: {exc}", "Please report this at https://github.com/hbacard/everse-scan/issues"],
+            category="quality",
+        )
+
+
 def scan_repo(
     repo_path: str,
     use_integrations: bool = False,
@@ -134,44 +148,44 @@ def scan_repo(
     lang = lang_info.primary
 
     # Core checks (M3)
-    checks.append(check_readme(str(path)))
-    checks.append(check_license(str(path)))
-    checks.append(check_citation(str(path)))
-    checks.append(check_codemeta(str(path)))
-    checks.append(check_structure(str(path)))
-    checks.append(check_version_control(str(path)))
-    checks.append(check_tests(str(path), lang))
-    checks.append(check_documentation(str(path), lang))
-    checks.append(check_cicd(str(path)))
-    checks.append(check_packaging(str(path), lang))
-    checks.append(check_static_analysis(str(path), lang))
-    checks.append(check_security(str(path)))
-    checks.append(check_reproducible_envs(str(path), lang))
-    checks.append(check_code_review(str(path)))
-    checks.append(check_software_identifiers(str(path)))
-    checks.append(check_releasing(str(path)))
-    checks.append(check_readable_code(str(path), lang))
+    checks.append(_safe_check("README", check_readme, str(path)))
+    checks.append(_safe_check("LICENSE", check_license, str(path)))
+    checks.append(_safe_check("CITATION.cff", check_citation, str(path)))
+    checks.append(_safe_check("codemeta.json", check_codemeta, str(path)))
+    checks.append(_safe_check("Structure", check_structure, str(path)))
+    checks.append(_safe_check("Version control", check_version_control, str(path)))
+    checks.append(_safe_check("Tests", check_tests, str(path), lang))
+    checks.append(_safe_check("Documentation", check_documentation, str(path), lang))
+    checks.append(_safe_check("CI/CD", check_cicd, str(path)))
+    checks.append(_safe_check("Packaging", check_packaging, str(path), lang))
+    checks.append(_safe_check("Static analysis", check_static_analysis, str(path), lang))
+    checks.append(_safe_check("Security", check_security, str(path)))
+    checks.append(_safe_check("Reproducible environments", check_reproducible_envs, str(path), lang))
+    checks.append(_safe_check("Code review", check_code_review, str(path)))
+    checks.append(_safe_check("Software identifiers", check_software_identifiers, str(path)))
+    checks.append(_safe_check("Releasing", check_releasing, str(path)))
+    checks.append(_safe_check("Readable code", check_readable_code, str(path), lang))
 
     # Extended checks (M5)
-    checks.append(check_authorship(str(path)))
-    checks.append(check_orcid(str(path)))
-    checks.append(check_dependency_management(str(path)))
-    checks.append(check_containers(str(path)))
-    checks.append(check_workflow_files(str(path)))
-    checks.append(check_api_docs(str(path)))
-    checks.append(check_changelog(str(path)))
-    checks.append(check_contribution_guide(str(path)))
-    checks.append(check_code_of_conduct(str(path)))
-    checks.append(check_issue_templates(str(path)))
-    checks.append(check_secret_management(str(path)))
-    checks.append(check_data_management(str(path)))
-    checks.append(check_reproducibility_checklist(str(path)))
-    checks.append(check_archiving(str(path)))
-    checks.append(check_future_proofing(str(path)))
-    checks.append(check_sustainability_plan(str(path)))
-    checks.append(check_env_sustainability(str(path)))
-    checks.append(check_software_peer_review(str(path)))
-    checks.append(check_quality_model(str(path)))
+    checks.append(_safe_check("Authorship", check_authorship, str(path)))
+    checks.append(_safe_check("ORCID", check_orcid, str(path)))
+    checks.append(_safe_check("Dependency management", check_dependency_management, str(path)))
+    checks.append(_safe_check("Containerization", check_containers, str(path)))
+    checks.append(_safe_check("Computational workflows", check_workflow_files, str(path)))
+    checks.append(_safe_check("API documentation", check_api_docs, str(path)))
+    checks.append(_safe_check("Changelog", check_changelog, str(path)))
+    checks.append(_safe_check("Contribution guidelines", check_contribution_guide, str(path)))
+    checks.append(_safe_check("Code of conduct", check_code_of_conduct, str(path)))
+    checks.append(_safe_check("Issue templates", check_issue_templates, str(path)))
+    checks.append(_safe_check("Secret management", check_secret_management, str(path)))
+    checks.append(_safe_check("Data management plan", check_data_management, str(path)))
+    checks.append(_safe_check("Reproducibility checklist", check_reproducibility_checklist, str(path)))
+    checks.append(_safe_check("Archiving", check_archiving, str(path)))
+    checks.append(_safe_check("Future proofing", check_future_proofing, str(path)))
+    checks.append(_safe_check("Software sustainability plan", check_sustainability_plan, str(path)))
+    checks.append(_safe_check("Environmental sustainability", check_env_sustainability, str(path)))
+    checks.append(_safe_check("Software peer review", check_software_peer_review, str(path)))
+    checks.append(_safe_check("Software quality model", check_quality_model, str(path)))
 
     # Run only the integrations that were requested
     if "howfairis" in selected:

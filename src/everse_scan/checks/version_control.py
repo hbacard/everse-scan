@@ -18,6 +18,8 @@ def _run_git(args: list[str], cwd: str) -> str:
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         return result.stdout.strip()

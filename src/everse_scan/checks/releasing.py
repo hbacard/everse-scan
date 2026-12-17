@@ -18,6 +18,8 @@ def _git_tags(path: Path) -> list[str]:
             cwd=str(path),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
         )
         return [t.strip() for t in result.stdout.splitlines() if t.strip()]

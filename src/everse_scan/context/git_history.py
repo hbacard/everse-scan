@@ -13,7 +13,16 @@ SHALLOW_NOTE = (
 
 def _git(path: Path, *args: str) -> str:
     try:
-        result = subprocess.run(["git", *args], check=False, cwd=str(path), capture_output=True, text=True, timeout=10)
+        result = subprocess.run(
+            ["git", *args],
+            check=False,
+            cwd=str(path),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+        )
         return result.stdout.strip() if result.returncode == 0 else ""
     except (subprocess.SubprocessError, OSError):
         return ""
