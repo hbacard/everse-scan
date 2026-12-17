@@ -96,6 +96,13 @@ def check_packaging(repo_path: str, language: str | None = None) -> CheckResult:
         is_workspace = "[workspace" in cargo
         has_name = bool(re.search(r"^\s*name\s*=", cargo, re.MULTILINE))
         has_version = bool(re.search(r"^\s*version\s*=", cargo, re.MULTILINE))
+        if is_workspace and not has_version:
+            # Workspace without shared [workspace.package] version: members carry their own metadata
+            members = sorted(path.glob("*/Cargo.toml")) + sorted(path.glob("crates/*/Cargo.toml"))
+            member_text = [m.read_text(errors="ignore") for m in members[:50]]
+            has_version = bool(member_text) and all(
+                re.search(r"^\s*version(\.workspace)?\s*=", t, re.MULTILINE) for t in member_text if "[package]" in t
+            )
         # A workspace manifest declares shared metadata in [workspace.package]; crates declare their own names
         score += 1 + has_version + (has_name or is_workspace)
         details.append(

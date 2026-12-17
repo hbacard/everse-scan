@@ -30,15 +30,53 @@ def _find_docs_dir(path: Path) -> Path | None:
     return None
 
 
+# Documentation comments only (plain // comments are not documentation)
 DOCSTRING_PATTERNS = {
     "Python": [r'"""', r"'''"],
-    "JavaScript/TypeScript": [r"/\*\*", r"//"],
-    "R": [r"#'"],
-    "C/C++": [r"/\*\*", r"//"],
+    "JavaScript/TypeScript": [r"/\*\*"],
+    "R": [r"^\s*#'"],
+    "C/C++": [r"/\*\*|/\*!", r"^\s*///?<?\s*[@\\](brief|param|return)|^\s*//!"],
     "Julia": [r'"""'],
+    "Rust": [r"^\s*///[^/]", r"^\s*//!"],
+    "Go": [r"^// [A-Z][A-Za-z0-9_]* "],  # godoc: a comment starting with the identifier name
+    "Java": [r"/\*\*"],
+    "Kotlin": [r"/\*\*"],
+    "C#": [r"^\s*///\s*<summary>"],
+}
+DOC_GENERATOR_REC = {
+    "Python": "Sphinx or MkDocs",
+    "R": "pkgdown",
+    "JavaScript/TypeScript": "Docusaurus or TypeDoc",
+    "C/C++": "Doxygen (optionally with Sphinx/Breathe)",
+    "Rust": "rustdoc (docs.rs) or mdBook",
+    "Go": "pkg.go.dev doc comments",
+    "Java": "Javadoc (maven-javadoc-plugin)",
+    "C#": "DocFX",
+    "Julia": "Documenter.jl",
 }
 
-SOURCE_EXTENSIONS = {".py", ".js", ".ts", ".R", ".r", ".jl", ".c", ".cpp", ".cc", ".h", ".hpp"}
+SOURCE_EXTENSIONS = {
+    ".py",
+    ".js",
+    ".ts",
+    ".jsx",
+    ".tsx",
+    ".R",
+    ".r",
+    ".jl",
+    ".c",
+    ".cpp",
+    ".cc",
+    ".cxx",
+    ".h",
+    ".hpp",
+    ".hh",
+    ".rs",
+    ".go",
+    ".java",
+    ".kt",
+    ".cs",
+}
 
 
 def _count_docstrings(path: Path, language: str | None) -> int:
@@ -66,8 +104,45 @@ def _count_docstrings(path: Path, language: str | None) -> int:
             if Path(f).suffix in SOURCE_EXTENSIONS:
                 content = (Path(root) / f).read_text(errors="ignore")
                 for pattern in patterns:
-                    count += len(re.findall(pattern, content))
+                    count += len(re.findall(pattern, content, re.MULTILINE))
     return count
+
+
+def _doc_generators(path: Path) -> list[str]:
+    """Documentation generators configured at the root or in the docs directory, plus API doc hosting."""
+    found: list[str] = []
+
+    def add(tool: str) -> None:
+        if tool not in found:
+            found.append(tool)
+
+    locations = [path] + [path / d for d in DOC_DIR_NAMES if (path / d).is_dir()]
+    extra = {
+        "Doxyfile": "Doxygen",
+        "Doxyfile.in": "Doxygen",
+        "book.toml": "mdBook",
+        "antora.yml": "Antora",
+        "typedoc.json": "TypeDoc",
+        "docfx.json": "DocFX",
+        "make.jl": "Documenter.jl",
+    }
+    for loc in locations:
+        for fname, tool in {**DOC_SITE_FILES, **extra}.items():
+            if (loc / fname).exists():
+                add(tool)
+    build = ""
+    for f in ("pom.xml", "build.gradle", "build.gradle.kts"):
+        if (path / f).exists():
+            build += (path / f).read_text(errors="ignore")
+    if "maven-javadoc-plugin" in build or "javadoc" in build.lower():
+        add("Javadoc")
+    cargo = (path / "Cargo.toml").read_text(errors="ignore") if (path / "Cargo.toml").exists() else ""
+    if "documentation =" in cargo or "package.metadata.docs.rs" in cargo:
+        add("rustdoc (docs.rs)")
+    gomod = (path / "go.mod").read_text(errors="ignore") if (path / "go.mod").exists() else ""
+    if re.search(r"^module\s+(github\.com|gitlab\.com|golang\.org|go\.\w+)/", gomod, re.MULTILINE):
+        add("pkg.go.dev")
+    return found
 
 
 def check_documentation(repo_path: str, language: str | None = None) -> CheckResult:
@@ -80,10 +155,7 @@ def check_documentation(repo_path: str, language: str | None = None) -> CheckRes
         assert docs_dir is not None
         docs_file_count = len(list(docs_dir.rglob("*.md")) + list(docs_dir.rglob("*.rst")))
 
-    doc_sites = []
-    for fname, tool in DOC_SITE_FILES.items():
-        if (path / fname).exists():
-            doc_sites.append(tool)
+    doc_sites = _doc_generators(path)
 
     docstring_count = _count_docstrings(path, language)
 
@@ -94,7 +166,7 @@ def check_documentation(repo_path: str, language: str | None = None) -> CheckRes
     details = [
         f"Documentation dir: {'yes (' + docs_dir.name + '/)' if has_docs_dir else 'no'} ({docs_file_count} files)",
         f"Doc site configs: {', '.join(doc_sites) if doc_sites else 'none'}",
-        f"Docstrings found: {docstring_count}",
+        f"Documentation comments found: {docstring_count}",
         f"README: {'present' if has_readme else 'missing'} ({readme_quality} chars)",
     ]
 
@@ -121,12 +193,10 @@ def check_documentation(repo_path: str, language: str | None = None) -> CheckRes
     if not has_docs_dir:
         recs.append("Create a documentation directory (docs/ or documentation/)")
     if not doc_sites:
-        tool_rec = {"Python": "Sphinx or MkDocs", "R": "pkgdown", "JavaScript/TypeScript": "Docusaurus"}.get(
-            language or "", "a documentation generator"
-        )
+        tool_rec = DOC_GENERATOR_REC.get(language or "", "a documentation generator")
         recs.append(f"Set up {tool_rec} for documentation generation")
     if docstring_count < 5:
-        recs.append("Add docstrings to public functions/classes")
+        recs.append("Add documentation comments (docstrings, Doxygen, rustdoc, Javadoc...) to the public API")
 
     return CheckResult(
         name="Documentation",

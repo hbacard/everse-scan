@@ -112,8 +112,21 @@ def _looks_fake(token: str) -> bool:
     return bool(_FAKE_TOKEN_RE.search(token))
 
 
+_KNOWN_FAKE_PASSWORDS = {"hunter2", "correcthorsebatterystaple", "p@ssw0rd", "s3cr3t"}
+
+
 def _is_placeholder(value: str) -> bool:
-    return bool(_PLACEHOLDER_RE.match(value.strip()))
+    v = value.strip()
+    if _PLACEHOLDER_RE.match(v) or v.lower() in _KNOWN_FAKE_PASSWORDS:
+        return True
+    # A property/config key, not a value: e.g. "java.net.socks.password", "db_password"
+    # Also camelCase keys such as "sharedDatabasePassword" or "proxyPassword"
+    return bool(
+        re.fullmatch(r"[A-Za-z0-9_.\-]+", v) and re.search(r"pass(word|wd)?|secret|token|pwd", v, re.IGNORECASE)
+    )
+
+
+_COMMENT_LINE_RE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--|%)")
 
 
 @dataclass
@@ -162,7 +175,8 @@ def find_secrets(path: Path) -> list[SecretFinding]:
                 confidence = "low" if (in_test or fake) else "high"
                 findings.append(SecretFinding(str(rel), lineno, name, confidence, in_test))
             for pattern, name in GENERIC_PATTERNS:
-                if name in seen:
+                # Generic assignments in comments are documentation examples, not secrets
+                if name in seen or _COMMENT_LINE_RE.match(line):
                     continue
                 m = re.search(pattern, line, re.IGNORECASE)
                 if m and not _is_placeholder(m.group(1)):
