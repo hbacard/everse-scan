@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from everse_scan.models import CheckResult, CheckStatus
@@ -12,6 +13,7 @@ def _find_test_files(path: Path) -> list[str]:
     test_patterns = [
         "test_*.py",
         "*_test.py",
+        "tests.py",
         "test-*.R",
         "*.test.js",
         "*.spec.js",
@@ -49,19 +51,66 @@ def _find_test_files(path: Path) -> list[str]:
     return results
 
 
-def _detect_test_framework(path: Path, language: str | None) -> str | None:
+def _read(path: Path, limit: int = 200_000) -> str:
+    try:
+        return path.read_text(errors="ignore")[:limit].lower()
+    except OSError:
+        return ""
+
+
+def _python_runner_texts(path: Path) -> str:
+    """Concatenate files that usually declare how Python tests are run."""
+    names = [
+        "pyproject.toml",
+        "setup.cfg",
+        "tox.ini",
+        "pytest.ini",
+        "noxfile.py",
+        "Makefile",
+        "setup.py",
+    ]
+    texts = [_read(path / n) for n in names]
+    texts += [_read(p) for p in sorted(path.glob("requirements*.txt")) + sorted(path.glob("requirements*.in"))]
+    for ci_dir in (path / ".github" / "workflows",):
+        if ci_dir.is_dir():
+            texts += [_read(p) for p in sorted(ci_dir.glob("*.y*ml"))]
+    for ci_file in (".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", ".circleci/config.yml"):
+        texts.append(_read(path / ci_file))
+    return "\n".join(texts)
+
+
+def _detect_python_framework(path: Path, test_files: list[str]) -> str | None:
+    runner_text = _python_runner_texts(path)
+    samples = "\n".join(_read(Path(f), 20_000) for f in test_files[:30])
+
+    if "pytest-django" in runner_text:
+        return "pytest (pytest-django)"
+    # Django: test runner invoked through manage.py, tests based on django.test
+    if (path / "manage.py").exists() and (
+        "manage.py test" in runner_text or "django.test" in samples or "django-admin test" in runner_text
+    ):
+        return "Django test runner"
+    if (
+        "pytest" in runner_text
+        or (path / "conftest.py").exists()
+        or (path / "pytest.ini").exists()
+        or "import pytest" in samples
+    ):
+        return "pytest"
+    if "nose2" in runner_text:
+        return "nose2"
+    if "unittest" in runner_text or "import unittest" in samples or "from unittest" in samples:
+        return "unittest"
+    if "django.test" in samples:
+        return "Django test runner"
+    return None
+
+
+def _detect_test_framework(path: Path, language: str | None, test_files: list[str] | None = None) -> str | None:
     if language == "Python" or language is None:
-        for cfg in ["pyproject.toml", "setup.cfg", "tox.ini"]:
-            cfg_path = path / cfg
-            if cfg_path.exists():
-                content = cfg_path.read_text(errors="ignore").lower()
-                if "pytest" in content:
-                    return "pytest"
-                if "unittest" in content:
-                    return "unittest"
-        conftest = path / "conftest.py"
-        if conftest.exists():
-            return "pytest"
+        fw = _detect_python_framework(path, test_files or [])
+        if fw:
+            return fw
 
     if language == "JavaScript/TypeScript":
         pkg = path / "package.json"
@@ -96,7 +145,7 @@ def _detect_test_framework(path: Path, language: str | None) -> str | None:
 def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
     path = Path(repo_path)
     test_files = _find_test_files(path)
-    framework = _detect_test_framework(path, language)
+    framework = _detect_test_framework(path, language, test_files)
 
     has_tests_dir = (
         (path / "tests").is_dir() or (path / "test").is_dir() or (path / "GTest").is_dir() or (path / "gtest").is_dir()
@@ -104,13 +153,10 @@ def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
 
     # Check for coverage config
     coverage_tools = []
-    if language == "Python" or language is None:
-        for cfg in ["pyproject.toml", "setup.cfg"]:
-            cfg_path = path / cfg
-            if cfg_path.exists():
-                content = cfg_path.read_text(errors="ignore").lower()
-                if "coverage" in content or "pytest-cov" in content:
-                    coverage_tools.append("coverage/pytest-cov")
+    if (language == "Python" or language is None) and (
+        (path / ".coveragerc").exists() or re.search(r"\bcoverage\b|pytest-cov|--cov", _python_runner_texts(path))
+    ):
+        coverage_tools.append("coverage/pytest-cov")
     if language == "JavaScript/TypeScript":
         pkg = path / "package.json"
         if pkg.exists():
@@ -147,7 +193,9 @@ def check_tests(repo_path: str, language: str | None = None) -> CheckResult:
         rec_fw = fw_rec.get(language or "", "a testing framework")
         recs.append(f"Create a tests/ directory with {rec_fw}")
     elif not framework:
-        recs.append("Configure a test framework (pytest recommended for Python)")
+        recs.append(
+            "Declare how tests are run (e.g. pytest configuration, tox.ini, or a CI step) so the framework is explicit"
+        )
     if not coverage_tools:
         recs.append("Add coverage measurement (pytest-cov for Python)")
 
