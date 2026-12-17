@@ -84,6 +84,30 @@ def is_test_path(rel_path: Path) -> bool:
     return bool(TEST_FILE_RE.match(rel_path.name))
 
 
+# Well-known fake credentials used in documentation and tests
+_FAKE_TOKEN_RE = re.compile(
+    r"EXAMPLE|0123456789|1234567890|ABCDEFGHIJ|abcdefghij|XXXXXXXX|xxxxxxxx|(.)\1{9,}",
+)
+
+
+_KEY_BODY_RE = re.compile(r"^[\s\"'|]*[A-Za-z0-9+/]{40,}={0,2}[\s\"',]*$")
+_INLINE_KEY_BODY_RE = re.compile(r"PRIVATE KEY-----(?:\\n|\s)+[A-Za-z0-9+/]{40,}")
+
+
+def _has_key_body(lines: list[str], idx: int) -> bool:
+    """A real PEM private key has a base64 body after its header; a bare header is just a string."""
+    if _INLINE_KEY_BODY_RE.search(lines[idx]):
+        return True
+    for nxt in lines[idx + 1 : idx + 4]:
+        if nxt.strip():
+            return bool(_KEY_BODY_RE.match(nxt))
+    return False
+
+
+def _looks_fake(token: str) -> bool:
+    return bool(_FAKE_TOKEN_RE.search(token))
+
+
 def _is_placeholder(value: str) -> bool:
     return bool(_PLACEHOLDER_RE.match(value.strip()))
 
@@ -117,11 +141,22 @@ def find_secrets(path: Path) -> list[SecretFinding]:
         rel = fpath.relative_to(path)
         in_test = is_test_path(rel)
         seen: set[str] = set()
-        for lineno, line in enumerate(content.splitlines(), 1):
+        lines = content.splitlines()
+        for lineno, line in enumerate(lines, 1):
             for pattern, name in HIGH_CONFIDENCE_PATTERNS:
-                if name not in seen and re.search(pattern, line):
-                    seen.add(name)
-                    findings.append(SecretFinding(str(rel), lineno, name, "high", in_test))
+                if name in seen:
+                    continue
+                m = re.search(pattern, line)
+                if not m:
+                    continue
+                seen.add(name)
+                # Fixtures and documented fake values are not leaks: downgrade them
+                if name == "Private key":
+                    fake = not _has_key_body(lines, lineno - 1)
+                else:
+                    fake = _looks_fake(m.group(0))
+                confidence = "low" if (in_test or fake) else "high"
+                findings.append(SecretFinding(str(rel), lineno, name, confidence, in_test))
             for pattern, name in GENERIC_PATTERNS:
                 if name in seen:
                     continue
@@ -171,9 +206,8 @@ def check_security(repo_path: str) -> CheckResult:
     if ignored_test:
         files = sorted({f.path for f in ignored_test})
         details.append(
-            f"Ignored {len(ignored_test)} credential-like value(s) in test code, assumed to be test fixtures: "
-            + ", ".join(files[:3])
-            + (" ..." if len(files) > 3 else "")
+            f"Ignored {len(ignored_test)} credential-like value(s) in test code (keys, tokens or passwords), "
+            "assumed to be test fixtures: " + ", ".join(files[:3]) + (" ..." if len(files) > 3 else "")
         )
 
     if critical:
