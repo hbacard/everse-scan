@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+Fixes from user feedback after a scan of lowFAT (Django app):
+
+- **Security**: dummy credentials in test code (e.g. a test login with
+  `password="12345!!"`) no longer raise a critical alert. Only high-confidence
+  formats (tokens, private keys) are critical; generic `password=`/`api_key=`
+  matches are ignored in test code and placeholders, and reported as warnings
+  to verify (with `file:line`) elsewhere.
+- **Tests**: the Django test runner (`manage.py test`, `django.test`),
+  pytest-django, nose2 and unittest are detected, also from tox, nox,
+  Makefile, requirements and CI configuration; Django `tests.py` files count;
+  coverage is detected from tox/CI/`.coveragerc`.
+- **README**: standard linked badges (`[![...](...)](...)`) are detected
+  (Markdown, reST, HTML); installation/usage are detected from section
+  headings; a README that links to a hosted documentation site is no longer
+  failed for missing installation/usage sections.
+- **Report consistency**: no more recommendations for things a check reports
+  as present (`.env` in `.gitignore`, `.gitignore`); a pinned
+  `requirements.txt` counts as a lockfile everywhere.
+- **Action plan**: the default report now uses the effort × impact model
+  (as the researcher/RSE views already did); "Add an Installation section" is
+  a quick win, not long term. Only failures can be critical.
+- **Non-evaluated tasks**: computed from the RSQKit task pages instead of a
+  hard-coded list that named evaluated tasks; no more "36 of the 35+".
+- **RSQKit links**: fixed links to non-existent pages
+  (`software_project_structure`, `software_maintenance`).
+- **Tier / lifecycle**: shallow clones (CI default) are detected; history
+  signals are not used without full history, so large projects are no longer
+  classified as "Script (tier 1)" with a wrong justification.
+- **CLI**: `-o PREFIX` writes `PREFIX.md` / `PREFIX.json` as documented; clone
+  failures print a readable error instead of a traceback and never wait for a
+  credentials prompt; `--use NAME` enables only the named integration(s) and
+  rejects unknown names.
+- **Python**: the `<3.14` cap was removed; tested on 3.12, 3.13 and 3.14.
+
+
 ### Added
 
 - Community & collaboration files: `CODEOWNERS`, pull request template, issue
