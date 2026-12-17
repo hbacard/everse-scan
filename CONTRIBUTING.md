@@ -7,7 +7,7 @@ the project, run checks, and submit changes. Please also read
 
 ## Getting started
 
-- **Python**: 3.12–3.13
+- **Python**: 3.12 or newer (tested on 3.12, 3.13 and 3.14)
 - **Package manager**: `pdm` (used by the maintainers), `uv`, or `pip` all work.
 
 ```bash

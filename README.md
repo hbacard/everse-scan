@@ -7,7 +7,7 @@ Scan your research software repository and get a structured quality and FAIR com
 ![Version](https://img.shields.io/badge/version-0.5.0-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-108%20passing-brightgreen)
-![Python](https://img.shields.io/badge/python-3.12%20to%203.13-blue)
+![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 [![CI](https://github.com/hbacard/everse-scan/actions/workflows/ci.yml/badge.svg)](https://github.com/hbacard/everse-scan/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24243032.svg)](https://doi.org/10.5281/zenodo.24243032)
 
@@ -136,11 +136,11 @@ Supported funders: Horizon Europe, NSF, Wellcome, DFG, ANR, UKRI, Helmholtz.
 | Option | Description |
 |--------|-------------|
 | `--format {json,markdown,both}` | Output format (default: markdown) |
-| `--output, -o` | Output file prefix |
+| `--output, -o` | Output file prefix (`-o report` writes `report.md` / `report.json`) |
 | `--role {default,researcher,rse}` | Adapt report to a target role |
 | `--save BASELINE` | Save scan results as a baseline JSON file |
 | `--diff BASELINE` | Compare current scan with a previous baseline |
-| `--use [INTEGRATIONS]` | Enable FAIR integrations (howfairis, cffconvert, codemeta) |
+| `--use [INTEGRATIONS]` | Enable FAIR integrations: only the ones named (howfairis, cffconvert, codemeta), or all when given without arguments |
 | `--version` | Show version |
 
 ## Using with AI assistants

@@ -87,16 +87,29 @@ def _read_ai_intensity_profile(repo_path: str) -> AIIntensityProfile:
         return AIIntensityProfile(found=False)
 
 
+INTEGRATIONS = ("howfairis", "cffconvert", "codemeta")
+
+
 def scan_repo(
     repo_path: str,
     use_integrations: bool = False,
+    integrations: set[str] | list[str] | tuple[str, ...] | None = None,
 ) -> ScanResult:
     """Run the full scan on a repository.
 
     Args:
         repo_path: Path to the repository to scan.
-        use_integrations: If True, run external tool integrations (howfairis, cffconvert, codemeta).
+        use_integrations: If True, run all external tool integrations (kept for backward compatibility).
+        integrations: Names of the integrations to run (subset of INTEGRATIONS). Takes precedence
+            over ``use_integrations`` when given.
     """
+    if integrations is None:
+        selected = set(INTEGRATIONS) if use_integrations else set()
+    else:
+        unknown = set(integrations) - set(INTEGRATIONS)
+        if unknown:
+            raise ValueError(f"Unknown integration(s): {', '.join(sorted(unknown))}")
+        selected = set(integrations)
     path = Path(repo_path).resolve()
     repo_name = path.name
 
@@ -159,14 +172,18 @@ def scan_repo(
     checks.append(check_software_peer_review(str(path)))
     checks.append(check_quality_model(str(path)))
 
-    # Run integrations if requested
-    if use_integrations:
-        from everse_scan.integrations.cffconvert import check_cffconvert
-        from everse_scan.integrations.codemeta import check_codemeta_validation
+    # Run only the integrations that were requested
+    if "howfairis" in selected:
         from everse_scan.integrations.howfairis import check_howfairis
 
         checks.extend(check_howfairis(str(path)))
+    if "cffconvert" in selected:
+        from everse_scan.integrations.cffconvert import check_cffconvert
+
         checks.append(check_cffconvert(str(path)))
+    if "codemeta" in selected:
+        from everse_scan.integrations.codemeta import check_codemeta_validation
+
         checks.append(check_codemeta_validation(str(path)))
 
     # Adjust checks for tier 1 (script)

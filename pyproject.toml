@@ -6,7 +6,7 @@ authors = [
     {name = "Hugo",email = "hugo.bacard@ijclab.in2p3.fr"},
 ]
 dependencies = ["PyYAML>=6.0"]
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.12"
 readme = "README.md"
 license = {text = "MIT"}
 keywords = ["everse", "rsqkit", "fair", "research-software", "quality", "scan"]
@@ -15,6 +15,9 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Quality Assurance",
 ]
 
